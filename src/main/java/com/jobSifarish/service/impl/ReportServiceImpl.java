@@ -1,11 +1,11 @@
 package com.jobSifarish.service.impl;
 
-import com.jobSifarish.dto.AdminReportDecisionRequestDTO;
-import com.jobSifarish.dto.AdminReportDetailDTO;
-import com.jobSifarish.dto.AdminReportSummaryDTO;
+import com.jobSifarish.dto.ReportDecisionRequestDTO;
+import com.jobSifarish.dto.ReportDetailDTO;
+import com.jobSifarish.dto.ReportSummaryDTO;
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.dto.response.PageMetadata;
-import com.jobSifarish.service.AdminReportService;
+import com.jobSifarish.service.ReportService;
 import com.jobSifarish.user.dao.ReportDiscussionDAO;
 import com.jobSifarish.user.dao.ReportUserDAO;
 import com.jobSifarish.user.dao.UserDAO;
@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AdminReportServiceImpl implements AdminReportService {
+public class ReportServiceImpl implements ReportService {
 
     private final ReportUserDAO reportUserDAO;
     private final ReportDiscussionDAO reportDiscussionDAO;
@@ -44,7 +44,7 @@ public class AdminReportServiceImpl implements AdminReportService {
 
     @Override
     @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<List<AdminReportSummaryDTO>>> getReports(
+    public ResponseEntity<ApiResponse<List<ReportSummaryDTO>>> getReports(
             String query, String status, String reportType, int pageNo, int noOfRecords) {
 
         int validPage = Math.max(1, pageNo);
@@ -78,7 +78,7 @@ public class AdminReportServiceImpl implements AdminReportService {
 
         Page<ReportUserDO> reportPage = reportUserDAO.findAll(spec, pageRequest);
 
-        List<AdminReportSummaryDTO> dtoList = reportPage.getContent().stream()
+        List<ReportSummaryDTO> dtoList = reportPage.getContent().stream()
                 .map(this::mapToSummaryDTO)
                 .collect(Collectors.toList());
 
@@ -94,7 +94,7 @@ public class AdminReportServiceImpl implements AdminReportService {
 
     @Override
     @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<AdminReportDetailDTO>> getReportDetail(String reportId) {
+    public ResponseEntity<ApiResponse<ReportDetailDTO>> getReportDetail(String reportId) {
         Long numericReportId = parseReportId(reportId);
         if (numericReportId == null) {
             return ResponseEntity.badRequest().body(ApiResponse.error(400, "Invalid report identifier: " + reportId));
@@ -105,14 +105,14 @@ public class AdminReportServiceImpl implements AdminReportService {
             return ResponseEntity.status(404).body(ApiResponse.error(404, "Report not found with identifier: " + reportId));
         }
 
-        AdminReportDetailDTO detail = mapToDetailDTO(report);
+        ReportDetailDTO detail = mapToDetailDTO(report);
         return ResponseEntity.ok(ApiResponse.success(200, "Report details retrieved successfully", detail));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminReportDetailDTO>> decideReport(
-            String reportId, AdminReportDecisionRequestDTO request, HttpServletRequest httpRequest) {
+    public ResponseEntity<ApiResponse<ReportDetailDTO>> decideReport(
+            String reportId, ReportDecisionRequestDTO request, HttpServletRequest httpRequest) {
 
         Long numericReportId = parseReportId(reportId);
         if (numericReportId == null) {
@@ -161,11 +161,11 @@ public class AdminReportServiceImpl implements AdminReportService {
 
         reportUserDAO.save(report);
 
-        AdminReportDetailDTO detail = mapToDetailDTO(report);
+        ReportDetailDTO detail = mapToDetailDTO(report);
         return ResponseEntity.ok(ApiResponse.success(200, "Report decision executed successfully: " + decision, detail));
     }
 
-    private AdminReportSummaryDTO mapToSummaryDTO(ReportUserDO r) {
+    private ReportSummaryDTO mapToSummaryDTO(ReportUserDO r) {
         String maskedReportId = HashIdUtil.encode(r.getReportUserId());
         String reporterId = r.getReportedByUserDO() != null ? HashIdUtil.encode(r.getReportedByUserDO().getUserId()) : "";
         String reporterName = r.getReportedByUserDO() != null ? r.getReportedByUserDO().getFullName() : "Anonymous";
@@ -175,7 +175,7 @@ public class AdminReportServiceImpl implements AdminReportService {
         String reportedName = r.getReportedToUserDO() != null ? r.getReportedToUserDO().getFullName() : "Unknown";
         String reportedEmail = r.getReportedToUserDO() != null ? r.getReportedToUserDO().getEmailAddress() : "";
 
-        return AdminReportSummaryDTO.builder()
+        return ReportSummaryDTO.builder()
                 .reportId(maskedReportId)
                 .reporterUserId(reporterId)
                 .reporterName(reporterName)
@@ -192,8 +192,8 @@ public class AdminReportServiceImpl implements AdminReportService {
                 .build();
     }
 
-    private AdminReportDetailDTO mapToDetailDTO(ReportUserDO r) {
-        AdminReportSummaryDTO s = mapToSummaryDTO(r);
+    private ReportDetailDTO mapToDetailDTO(ReportUserDO r) {
+        ReportSummaryDTO s = mapToSummaryDTO(r);
 
         UserDO reportedUser = r.getReportedToUserDO();
         int totalReportsReceived = 0;
@@ -225,7 +225,7 @@ public class AdminReportServiceImpl implements AdminReportService {
                     .build()).collect(Collectors.toList());
         }
 
-        return AdminReportDetailDTO.builder()
+        return ReportDetailDTO.builder()
                 .reportId(s.getReportId())
                 .reporterUserId(s.getReporterUserId())
                 .reporterName(s.getReporterName())

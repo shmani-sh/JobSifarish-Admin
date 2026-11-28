@@ -2,7 +2,7 @@ package com.jobSifarish.controller;
 
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.payment.dto.*;
-import com.jobSifarish.service.AdminPaymentServices;
+import com.jobSifarish.service.PaymentServices;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,10 +18,10 @@ import java.util.List;
 @RequestMapping(value = "/api/admin/payment")
 @CrossOrigin
 @Tag(name = "Admin - Payments", description = "Admin operations for managing transactions, payments, financial overview, platform commission rates, dispute resolution, and escrow payouts")
-public class AdminPaymentController {
+public class PaymentController {
 
     @Autowired
-    private AdminPaymentServices paymentServices;
+    private PaymentServices paymentServices;
 
     @PostMapping(value = "/list")
     public ResponseEntity<String> getPaymentList(@RequestBody String requestBody) throws Exception {

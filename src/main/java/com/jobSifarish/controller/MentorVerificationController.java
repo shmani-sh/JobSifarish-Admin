@@ -3,7 +3,7 @@ package com.jobSifarish.controller;
 import com.jobSifarish.dto.MentorVerificationDecisionRequestDTO;
 import com.jobSifarish.dto.MentorVerificationItemDTO;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.service.AdminMentorVerificationService;
+import com.jobSifarish.service.MentorVerificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,9 +25,9 @@ import java.util.List;
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Mentor Verifications", description = "Admin operations to audit, review credentials, and approve/reject mentor verification applications")
-public class AdminMentorVerificationController {
+public class MentorVerificationController {
 
-    private final AdminMentorVerificationService verificationService;
+    private final MentorVerificationService verificationService;
 
     @Operation(
             summary = "List Mentor Verification Requests",

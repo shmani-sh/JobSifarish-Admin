@@ -3,7 +3,7 @@ package com.jobSifarish.service.impl;
 import com.jobSifarish.message.dao.MessageDAO;
 import com.jobSifarish.message.entity.MessageDO;
 import com.jobSifarish.message.service.MessageService;
-import com.jobSifarish.service.AdminMessageServices;
+import com.jobSifarish.service.MessageServices;
 import com.jobSifarish.shared.constant.Constants;
 import com.jobSifarish.user.dao.UserDAO;
 import com.jobSifarish.user.entity.UserDO;
@@ -24,9 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class AdminMessageServicesImpl implements AdminMessageServices {
+public class MessageServicesImpl implements MessageServices {
 
-    private static final Logger logger = LoggerFactory.getLogger(AdminMessageServicesImpl.class);
+    private static final Logger logger = LoggerFactory.getLogger(MessageServicesImpl.class);
 
     @Autowired
     private UserDAO userDAO;

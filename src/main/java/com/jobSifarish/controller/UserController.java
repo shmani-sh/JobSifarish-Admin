@@ -2,7 +2,7 @@ package com.jobSifarish.controller;
 
 import com.jobSifarish.dto.*;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.service.AdminUserServices;
+import com.jobSifarish.service.UserServices;
 import com.jobSifarish.user.dto.LoginRequest;
 import com.jobSifarish.user.dto.LoginResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,10 +24,10 @@ import java.util.List;
 @RequestMapping("/api/admin")
 @CrossOrigin(origins = "*")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Users & Governance", description = "Admin authentication, directory discovery, 360° user inspection, profile editing, and moderation actions")
-public class AdminUserController {
+@Tag(name = "Admin - Users & Governance", description = "Admin authentication, directory discovery, 360Â° user inspection, profile editing, and moderation actions")
+public class UserController {
 
-    private final AdminUserServices adminServices;
+    private final UserServices adminServices;
 
     // =========================================================================
     // 1. ADMIN AUTHENTICATION & ONBOARDING APIS
@@ -42,8 +42,8 @@ public class AdminUserController {
 
     @Operation(summary = "Administrator Signup / Provisioning", description = "Provisions a new administrator or moderator account with designated role")
     @PostMapping("/auth/signup")
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> adminSignup(
-            @Valid @RequestBody AdminSignupRequestDTO request) {
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> adminSignup(
+            @Valid @RequestBody SignupRequestDTO request) {
         return adminServices.adminSignup(request);
     }
 
@@ -53,25 +53,25 @@ public class AdminUserController {
 
     @Operation(summary = "Get Authenticated Admin Profile", description = "Retrieves profile and administrative permissions of currently logged-in administrator")
     @GetMapping("/profile")
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> getAdminProfile(HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getAdminProfile(HttpServletRequest request) {
         return adminServices.getAdminSelfProfile(request);
     }
 
     @Operation(summary = "Update Authenticated Admin Profile", description = "Updates personal contact and profile details of currently logged-in administrator")
     @PutMapping("/profile")
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateAdminProfile(
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateAdminProfile(
             HttpServletRequest request,
-            @RequestBody AdminUserProfileUpdateRequestDTO dto) {
+            @RequestBody UserProfileUpdateRequestDTO dto) {
         return adminServices.updateAdminSelfProfile(request, dto);
     }
 
     // =========================================================================
-    // 3. USER DIRECTORY & 360° INSPECTION APIS
+    // 3. USER DIRECTORY & 360Â° INSPECTION APIS
     // =========================================================================
 
     @Operation(summary = "Search & Filter Platform Users Directory", description = "Paginated exploration of platform users with keyword query (name/email/phone/city/headline), role filter, status filter (ACTIVE, BLOCKED, REPORTED, DELETED, ALL), verification flags, and custom sorting")
     @GetMapping("/platform-users")
-    public ResponseEntity<ApiResponse<List<AdminUserSummaryDTO>>> getUsers(
+    public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
             @Parameter(description = "Keyword query matching name, email, phone, headline, city, state, or country")
             @RequestParam(required = false) String query,
             @Parameter(description = "Role filter (USER, ADMIN, RECRUITER, MODERATOR, ALL)")
@@ -93,9 +93,9 @@ public class AdminUserController {
         return adminServices.getUsers(query, role, status, mentorVerified, emailVerified, sortBy, sortDir, pageNo, noOfRecords);
     }
 
-    @Operation(summary = "View Detailed User 360° Profile", description = "Retrieves comprehensive user details including verification status, ratings, reports count, and activity stats by 36-char UUID, email, or numeric ID")
+    @Operation(summary = "View Detailed User 360Â° Profile", description = "Retrieves comprehensive user details including verification status, ratings, reports count, and activity stats by 36-char UUID, email, or numeric ID")
     @GetMapping("/platform-users/{userId}")
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> getUserDetail(
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(
             @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId) {
         return adminServices.getUserDetail(userId);
@@ -103,7 +103,7 @@ public class AdminUserController {
 
     @Operation(summary = "Soft Delete Platform User Account", description = "Deactivates a user account with audit remarks without losing relation data")
     @DeleteMapping("/platform-users/{userId}")
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> softDeleteUser(
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> softDeleteUser(
             @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
             @RequestParam(required = false, defaultValue = "Account deactivated by administrator") String remarks) {
@@ -112,7 +112,7 @@ public class AdminUserController {
 
     @Operation(summary = "Restore Soft-Deleted Platform User Account", description = "Restores a soft-deleted or deactivated user account to active standing")
     @PatchMapping("/platform-users/{userId}/restore")
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> restoreUser(
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> restoreUser(
             @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
             @RequestParam(required = false, defaultValue = "Account restored by administrator") String remarks) {
@@ -125,19 +125,19 @@ public class AdminUserController {
 
     @Operation(summary = "Block or Unblock User Account", description = "Updates user account suspension status with administrative audit remarks")
     @PatchMapping("/platform-users/{userId}/status")
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> updateUserStatus(
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> updateUserStatus(
             @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
-            @Valid @RequestBody AdminUserStatusUpdateRequestDTO request) {
+            @Valid @RequestBody UserStatusUpdateRequestDTO request) {
         return adminServices.updateUserStatus(userId, request);
     }
 
     @Operation(summary = "Admin Update User Profile Details", description = "Allows administrator to edit user profile information, verification badges, or roles")
     @PutMapping("/platform-users/{userId}/profile")
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateUserProfile(
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateUserProfile(
             @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
-            @RequestBody AdminUserProfileUpdateRequestDTO request) {
+            @RequestBody UserProfileUpdateRequestDTO request) {
         return adminServices.updateUserProfile(userId, request);
     }
 }

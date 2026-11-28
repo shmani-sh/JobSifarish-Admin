@@ -12,7 +12,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AdminReportDetailDTO {
+public class ReportDetailDTO {
     private String reportId;
     private String reporterUserId;
     private String reporterName;

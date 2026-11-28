@@ -2,7 +2,7 @@ package com.jobSifarish.service;
 
 import org.springframework.http.ResponseEntity;
 
-public interface AdminMessageServices {
+public interface MessageServices {
 
     ResponseEntity<String> getMessageList(String requestBody);
 }

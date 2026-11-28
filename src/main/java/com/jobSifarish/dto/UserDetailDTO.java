@@ -16,7 +16,7 @@ import java.util.List;
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Comprehensive 360-degree normal user profile details for administrative inspection")
-public class AdminUserDetailDTO {
+public class UserDetailDTO {
 
     @Schema(description = "Encrypted 36-char user UUID", example = "413e1144-8846-52bb-b1da-58479ba54321")
     private String userId;

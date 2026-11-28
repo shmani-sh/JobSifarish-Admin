@@ -8,7 +8,7 @@ import com.jobSifarish.job.dao.ApplyJobDAO;
 import com.jobSifarish.job.dao.JobDAO;
 import com.jobSifarish.payment.dao.PaymentDAO;
 import com.jobSifarish.payment.dto.AdminPaymentOverviewDTO;
-import com.jobSifarish.service.AdminPaymentServices;
+import com.jobSifarish.service.PaymentServices;
 import com.jobSifarish.service.DashboardService;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.session.enums.SessionStatus;
@@ -33,7 +33,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final LiveSessionDAO liveSessionDAO;
     private final ReportUserDAO reportUserDAO;
     private final PaymentDAO paymentDAO;
-    private final AdminPaymentServices paymentServices;
+    private final PaymentServices paymentServices;
 
     @Override
     @Transactional(readOnly = true)

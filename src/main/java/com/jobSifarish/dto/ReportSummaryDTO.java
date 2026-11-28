@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AdminReportSummaryDTO {
+public class ReportSummaryDTO {
     private String reportId;
     private String reporterUserId;
     private String reporterName;

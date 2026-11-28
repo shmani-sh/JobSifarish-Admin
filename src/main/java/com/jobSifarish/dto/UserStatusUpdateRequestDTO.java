@@ -9,7 +9,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Request body for updating a user's account block/active status")
-public class AdminUserStatusUpdateRequestDTO {
+public class UserStatusUpdateRequestDTO {
 
     @Schema(description = "Target account status (true = blocked, false = unblocked/active)", example = "true")
     private Boolean isBlocked;

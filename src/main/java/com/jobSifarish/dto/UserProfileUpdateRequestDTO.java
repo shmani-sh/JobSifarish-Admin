@@ -10,7 +10,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Request body for admin modifying user profile details or administrative roles")
-public class AdminUserProfileUpdateRequestDTO {
+public class UserProfileUpdateRequestDTO {
 
     @Schema(description = "Full name", example = "Aarav Sharma")
     private String fullName;

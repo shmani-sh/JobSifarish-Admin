@@ -7,7 +7,7 @@ import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.dto.response.PageMetadata;
 import com.jobSifarish.notification.enums.NotificationType;
 import com.jobSifarish.notification.event.NotificationEventPublisher;
-import com.jobSifarish.service.AdminMentorVerificationService;
+import com.jobSifarish.service.MentorVerificationService;
 import com.jobSifarish.user.dao.UserDAO;
 import com.jobSifarish.user.dto.AchievementDTO;
 import com.jobSifarish.user.dto.EducationDTO;
@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class AdminMentorVerificationServiceImpl implements AdminMentorVerificationService {
+public class MentorVerificationServiceImpl implements MentorVerificationService {
 
     private final RequestedUserForLiveSessionApprovalDAO sessionApprovalDAO;
     private final UserDAO userDAO;

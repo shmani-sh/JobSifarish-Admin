@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AdminReportDecisionRequestDTO {
+public class ReportDecisionRequestDTO {
 
     @NotNull(message = "Decision cannot be null")
     @Schema(description = "Moderation decision: DISMISS, RESOLVE, WARN_USER, SUSPEND_USER", example = "RESOLVE")

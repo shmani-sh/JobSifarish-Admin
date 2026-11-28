@@ -7,7 +7,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
-public interface AdminPaymentServices {
+public interface PaymentServices {
 
     ResponseEntity<String> getPaymentList(String requestBody);
 

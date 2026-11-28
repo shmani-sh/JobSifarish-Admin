@@ -6,7 +6,7 @@ import com.jobSifarish.dto.response.PageMetadata;
 import com.jobSifarish.enums.Role;
 import com.jobSifarish.enums.UserStatus;
 import com.jobSifarish.security.CustomUserDetails;
-import com.jobSifarish.service.AdminUserServices;
+import com.jobSifarish.service.UserServices;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.user.dao.ReportUserDAO;
 import com.jobSifarish.user.dao.UserDAO;
@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AdminUserServicesImpl implements AdminUserServices {
+public class UserServicesImpl implements UserServices {
 
     private final UserDAO userDAO;
     private final UserRatingDAO userRatingDAO;
@@ -116,7 +116,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> adminSignup(AdminSignupRequestDTO request) {
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> adminSignup(SignupRequestDTO request) {
         try {
             UserDO existing = userDAO.findByEmailAddress(request.getEmail().trim().toLowerCase());
             if (existing != null) {
@@ -140,7 +140,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
             adminUser.setJobProfileName("Administrator");
 
             UserDO savedAdmin = userDAO.save(adminUser);
-            AdminUserSummaryDTO summary = mapToSummary(savedAdmin);
+            UserSummaryDTO summary = mapToSummary(savedAdmin);
 
             log.info("Admin user {} provisioned successfully with role {}", savedAdmin.getEmailAddress(), assignedRole);
             return ResponseEntity.status(HttpStatus.CREATED)
@@ -154,12 +154,12 @@ public class AdminUserServicesImpl implements AdminUserServices {
     }
 
     // =========================================================================
-    // 2. MODERNIZED NORMAL USER DIRECTORY & 360Ãƒâ€šÃ‚Â° PROFILES
+    // 2. MODERNIZED NORMAL USER DIRECTORY & 360ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° PROFILES
     // =========================================================================
 
     @Override
     @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<List<AdminUserSummaryDTO>>> getUsers(
+    public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
             String query,
             String role,
             String status,
@@ -247,7 +247,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
             };
 
             Page<UserDO> userPage = userDAO.findAll(spec, pageable);
-            List<AdminUserSummaryDTO> summaryList = userPage.getContent().stream()
+            List<UserSummaryDTO> summaryList = userPage.getContent().stream()
                     .map(this::mapToSummary)
                     .collect(Collectors.toList());
 
@@ -269,21 +269,21 @@ public class AdminUserServicesImpl implements AdminUserServices {
 
     @Override
     @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> getUserDetail(String identifier) {
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(String identifier) {
         UserDO user = resolveUserByIdentifier(identifier);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiResponse.error(404, "User not found with identifier: " + identifier));
         }
 
-        AdminUserDetailDTO detailDTO = mapToDetail(user);
+        UserDetailDTO detailDTO = mapToDetail(user);
         return ResponseEntity.ok(ApiResponse.success(200, "User profile retrieved successfully", detailDTO));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> updateUserStatus(
-            String identifier, AdminUserStatusUpdateRequestDTO request) {
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> updateUserStatus(
+            String identifier, UserStatusUpdateRequestDTO request) {
         UserDO user = resolveUserByIdentifier(identifier);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -303,13 +303,13 @@ public class AdminUserServicesImpl implements AdminUserServices {
         log.info("Admin updated user {} status: blocked={}, deleted={}. Remarks: {}",
                 user.getEmailAddress(), user.isUserBlocked(), user.isDeleted(), request.getRemarks());
 
-        AdminUserSummaryDTO summary = mapToSummary(user);
+        UserSummaryDTO summary = mapToSummary(user);
         return ResponseEntity.ok(ApiResponse.success(200, "User account status updated successfully", summary));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> softDeleteUser(String identifier, String remarks) {
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> softDeleteUser(String identifier, String remarks) {
         UserDO user = resolveUserByIdentifier(identifier);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -321,13 +321,13 @@ public class AdminUserServicesImpl implements AdminUserServices {
         userDAO.save(user);
 
         log.info("Admin soft-deleted user {}. Remarks: {}", user.getEmailAddress(), remarks);
-        AdminUserSummaryDTO summary = mapToSummary(user);
+        UserSummaryDTO summary = mapToSummary(user);
         return ResponseEntity.ok(ApiResponse.success(200, "User account successfully soft-deleted", summary));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserSummaryDTO>> restoreUser(String identifier, String remarks) {
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> restoreUser(String identifier, String remarks) {
         UserDO user = resolveUserByIdentifier(identifier);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -339,14 +339,14 @@ public class AdminUserServicesImpl implements AdminUserServices {
         userDAO.save(user);
 
         log.info("Admin restored user {}. Remarks: {}", user.getEmailAddress(), remarks);
-        AdminUserSummaryDTO summary = mapToSummary(user);
+        UserSummaryDTO summary = mapToSummary(user);
         return ResponseEntity.ok(ApiResponse.success(200, "User account successfully restored", summary));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateUserProfile(
-            String identifier, AdminUserProfileUpdateRequestDTO request) {
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateUserProfile(
+            String identifier, UserProfileUpdateRequestDTO request) {
         UserDO user = resolveUserByIdentifier(identifier);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -402,13 +402,13 @@ public class AdminUserServicesImpl implements AdminUserServices {
         UserDO savedUser = userDAO.save(user);
         log.info("Admin updated profile details for user: {}", savedUser.getEmailAddress());
 
-        AdminUserDetailDTO detailDTO = mapToDetail(savedUser);
+        UserDetailDTO detailDTO = mapToDetail(savedUser);
         return ResponseEntity.ok(ApiResponse.success(200, "User profile updated successfully", detailDTO));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> getAdminSelfProfile(HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getAdminSelfProfile(HttpServletRequest request) {
         if (request.getUserPrincipal() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "Unauthorized: Authentication required"));
@@ -423,14 +423,14 @@ public class AdminUserServicesImpl implements AdminUserServices {
                     .body(ApiResponse.error(404, "Administrator profile not found"));
         }
 
-        AdminUserDetailDTO detailDTO = mapToDetail(adminUser);
+        UserDetailDTO detailDTO = mapToDetail(adminUser);
         return ResponseEntity.ok(ApiResponse.success(200, "Admin profile retrieved", detailDTO));
     }
 
     @Override
     @Transactional
-    public ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateAdminSelfProfile(
-            HttpServletRequest request, AdminUserProfileUpdateRequestDTO dto) {
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateAdminSelfProfile(
+            HttpServletRequest request, UserProfileUpdateRequestDTO dto) {
         if (request.getUserPrincipal() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ApiResponse.error(401, "Unauthorized: Authentication required"));
@@ -468,7 +468,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
         }
 
         UserDO saved = userDAO.save(adminUser);
-        AdminUserDetailDTO detailDTO = mapToDetail(saved);
+        UserDetailDTO detailDTO = mapToDetail(saved);
         return ResponseEntity.ok(ApiResponse.success(200, "Admin profile updated successfully", detailDTO));
     }
 
@@ -497,7 +497,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
         return null;
     }
 
-    private AdminUserSummaryDTO mapToSummary(UserDO user) {
+    private UserSummaryDTO mapToSummary(UserDO user) {
         int reportsCount = user.getReportedTOUserDO() != null ? user.getReportedTOUserDO().size() : 0;
 
         String profileUrl = user.getProfileImageUrl();
@@ -511,7 +511,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
         } catch (Exception ignored) {
         }
 
-        return AdminUserSummaryDTO.builder()
+        return UserSummaryDTO.builder()
                 .userId(HashIdUtil.encode(user.getUserId()))
                 .numericId(user.getUserId())
                 .fullName(user.getFullName())
@@ -533,7 +533,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
                 .build();
     }
 
-    private AdminUserDetailDTO mapToDetail(UserDO user) {
+    private UserDetailDTO mapToDetail(UserDO user) {
         int reportsCount = user.getReportedTOUserDO() != null ? user.getReportedTOUserDO().size() : 0;
         int ratingsCount = user.getRatedForUserDOList() != null ? user.getRatedForUserDOList().size() : 0;
         int jobsPosted = 0;
@@ -645,7 +645,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
         // Completeness calculation
         int completeness = calculateCompleteness(user, skills, educations, experiences, achievements);
 
-        return AdminUserDetailDTO.builder()
+        return UserDetailDTO.builder()
                 .userId(HashIdUtil.encode(user.getUserId()))
                 .numericId(user.getUserId())
                 .fullName(user.getFullName())

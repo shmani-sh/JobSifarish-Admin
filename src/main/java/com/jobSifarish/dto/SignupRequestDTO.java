@@ -13,7 +13,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Request body for admin onboarding and registration")
-public class AdminSignupRequestDTO {
+public class SignupRequestDTO {
 
     @NotBlank(message = "Full name is required")
     @Schema(description = "Full name of the administrator", example = "System Admin")

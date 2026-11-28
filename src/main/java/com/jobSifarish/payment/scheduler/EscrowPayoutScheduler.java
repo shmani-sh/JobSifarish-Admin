@@ -2,7 +2,7 @@ package com.jobSifarish.payment.scheduler;
 
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.payment.dto.PayoutBatchResultDTO;
-import com.jobSifarish.service.AdminPaymentServices;
+import com.jobSifarish.service.PaymentServices;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.payment.escrow-scheduler.enabled", havingValue = "true", matchIfMissing = true)
 public class EscrowPayoutScheduler {
 
-    private final AdminPaymentServices adminPaymentServices;
+    private final PaymentServices PaymentServices;
 
     /**
      * Executes every 15 minutes to process all matured escrow payments.
@@ -29,11 +29,11 @@ public class EscrowPayoutScheduler {
     public void scheduleEscrowDisbursement() {
         try {
             log.info("Starting automated 3-day escrow payout scan...");
-            ApiResponse<PayoutBatchResultDTO> response = adminPaymentServices.processEligiblePayouts().getBody();
+            ApiResponse<PayoutBatchResultDTO> response = PaymentServices.processEligiblePayouts().getBody();
             if (response != null && response.getData() != null) {
                 PayoutBatchResultDTO batch = response.getData();
                 if (batch.getTotalProcessed() > 0) {
-                    log.info("Escrow payout batch executed: {} payments disbursed, total: ₹{}",
+                    log.info("Escrow payout batch executed: {} payments disbursed, total: â‚¹{}",
                             batch.getTotalProcessed(), batch.getTotalDisbursedAmount());
                 } else {
                     log.debug("Escrow payout scan completed: 0 mature payments ready for disbursement.");

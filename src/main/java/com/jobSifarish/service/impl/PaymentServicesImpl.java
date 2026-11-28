@@ -14,7 +14,7 @@ import com.jobSifarish.payment.entity.PaymentDO;
 import com.jobSifarish.payment.entity.PaymentReceiverDO;
 import com.jobSifarish.payment.entity.PlatformSettingDO;
 import com.jobSifarish.security.UserAuthContext;
-import com.jobSifarish.service.AdminPaymentServices;
+import com.jobSifarish.service.PaymentServices;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.session.entity.LiveSessionDO;
 import com.jobSifarish.session.enums.SessionStatus;
@@ -43,11 +43,11 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
-public class AdminPaymentServicesImpl implements AdminPaymentServices {
+public class PaymentServicesImpl implements PaymentServices {
 
     public static final String COMMISSION_PERCENTAGE_KEY = "COMMISSION_PERCENTAGE";
     public static final double DEFAULT_COMMISSION_PERCENTAGE = 10.0;
-    private static final Logger log = LoggerFactory.getLogger(AdminPaymentServicesImpl.class);
+    private static final Logger log = LoggerFactory.getLogger(PaymentServicesImpl.class);
     @Autowired
     private MessageDAO messageDAO;
 
@@ -585,7 +585,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentReceivedUserDO(),
                             "PAYOUT_DISBURSED",
                             payment.getPaymentId(),
-                            "Ã°Å¸Å½â€° Payout of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " has been released to your account after 3-day verification!"
+                            "ÃƒÂ°Ã…Â¸Ã…Â½Ã¢â‚¬Â° Payout of ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹" + String.format("%.2f", netAmount) + " has been released to your account after 3-day verification!"
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send payout notification to mentor: {}", e.getMessage());
@@ -594,7 +594,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
         }
 
         totalDisbursed = Math.round(totalDisbursed * 100.0) / 100.0;
-        log.info("Escrow batch execution: Processed {} payouts, total Ã¢â€šÂ¹{}", processedIds.size(), totalDisbursed);
+        log.info("Escrow batch execution: Processed {} payouts, total ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹{}", processedIds.size(), totalDisbursed);
 
         PayoutBatchResultDTO result = PayoutBatchResultDTO.builder()
                 .totalProcessed(processedIds.size())
@@ -643,7 +643,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                         saved.getPaymentReceivedUserDO(),
                         "PAYOUT_DISBURSED",
                         saved.getPaymentId(),
-                        "Ã°Å¸Å½â€° Payout of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " has been manually released by admin!"
+                        "ÃƒÂ°Ã…Â¸Ã…Â½Ã¢â‚¬Â° Payout of ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹" + String.format("%.2f", netAmount) + " has been manually released by admin!"
                 );
             } catch (Exception e) {
                 log.warn("Failed to send payout notification: {}", e.getMessage());
@@ -659,7 +659,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                 .netPayoutAmount(saved.getNetPayoutAmount())
                 .paymentStatus(saved.getPaymentStatus())
                 .payoutStatus("PAYMENT_RECEIVED")
-                .payoutStatusMessage("Payment of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " released to mentor.")
+                .payoutStatusMessage("Payment of ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹" + String.format("%.2f", netAmount) + " released to mentor.")
                 .disbursedAt(saved.getDisbursedAt())
                 .payoutTransactionId(saved.getPayoutTransactionId())
                 .disputeStatus(saved.getDisputeStatus())
@@ -764,7 +764,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentReceivedUserDO(),
                             "DISPUTE_RESOLVED_MENTOR",
                             payment.getPaymentId(),
-                            "Ã¢Å“â€¦ Dispute review completed in your favor. Escrow payout has been unlocked/released."
+                            "ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ Dispute review completed in your favor. Escrow payout has been unlocked/released."
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send dispute resolved notification to mentor: {}", e.getMessage());
@@ -787,7 +787,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentByUserDO(),
                             "DISPUTE_REFUND_APPROVED",
                             payment.getPaymentId(),
-                            "Ã¢Å“â€¦ Your dispute has been approved. A refund of Ã¢â€šÂ¹" + payment.getPaymentAmount() + " has been initiated."
+                            "ÃƒÂ¢Ã…â€œÃ¢â‚¬Â¦ Your dispute has been approved. A refund of ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¹" + payment.getPaymentAmount() + " has been initiated."
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send dispute refund notification to learner: {}", e.getMessage());

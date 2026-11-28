@@ -1,6 +1,6 @@
 package com.jobSifarish.controller;
 
-import com.jobSifarish.service.AdminMessageServices;
+import com.jobSifarish.service.MessageServices;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.*;
 @CrossOrigin
 @RequiredArgsConstructor
 @Tag(name = "Admin - Messages", description = "Admin operations for viewing platform message logs and audit trails")
-public class AdminMessageController {
+public class MessageController {
 
-    private final AdminMessageServices messageServices;
+    private final MessageServices messageServices;
 
     @Operation(summary = "Get Admin Message Audit List", description = "Fetches messages between users or by conversation ID, including soft-deleted messages")
     @PostMapping("/list")

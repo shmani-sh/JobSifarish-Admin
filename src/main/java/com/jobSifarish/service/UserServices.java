@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
-public interface AdminUserServices {
+public interface UserServices {
 
     // =========================================================================
     // Modernized Admin Auth & User Management APIs
@@ -17,14 +17,14 @@ public interface AdminUserServices {
 
     ResponseEntity<ApiResponse<LoginResponse>> adminLogin(LoginRequest request);
 
-    ResponseEntity<ApiResponse<AdminUserSummaryDTO>> adminSignup(AdminSignupRequestDTO request);
+    ResponseEntity<ApiResponse<UserSummaryDTO>> adminSignup(SignupRequestDTO request);
 
-    default ResponseEntity<ApiResponse<List<AdminUserSummaryDTO>>> getUsers(
+    default ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
             String query, String role, String status, int pageNo, int noOfRecords) {
         return getUsers(query, role, status, null, null, "userId", "DESC", pageNo, noOfRecords);
     }
 
-    ResponseEntity<ApiResponse<List<AdminUserSummaryDTO>>> getUsers(
+    ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
             String query,
             String role,
             String status,
@@ -35,17 +35,17 @@ public interface AdminUserServices {
             int pageNo,
             int noOfRecords);
 
-    ResponseEntity<ApiResponse<AdminUserSummaryDTO>> softDeleteUser(String identifier, String remarks);
+    ResponseEntity<ApiResponse<UserSummaryDTO>> softDeleteUser(String identifier, String remarks);
 
-    ResponseEntity<ApiResponse<AdminUserSummaryDTO>> restoreUser(String identifier, String remarks);
+    ResponseEntity<ApiResponse<UserSummaryDTO>> restoreUser(String identifier, String remarks);
 
-    ResponseEntity<ApiResponse<AdminUserDetailDTO>> getUserDetail(String identifier);
+    ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(String identifier);
 
-    ResponseEntity<ApiResponse<AdminUserSummaryDTO>> updateUserStatus(String identifier, AdminUserStatusUpdateRequestDTO request);
+    ResponseEntity<ApiResponse<UserSummaryDTO>> updateUserStatus(String identifier, UserStatusUpdateRequestDTO request);
 
-    ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateUserProfile(String identifier, AdminUserProfileUpdateRequestDTO request);
+    ResponseEntity<ApiResponse<UserDetailDTO>> updateUserProfile(String identifier, UserProfileUpdateRequestDTO request);
 
-    ResponseEntity<ApiResponse<AdminUserDetailDTO>> getAdminSelfProfile(HttpServletRequest request);
+    ResponseEntity<ApiResponse<UserDetailDTO>> getAdminSelfProfile(HttpServletRequest request);
 
-    ResponseEntity<ApiResponse<AdminUserDetailDTO>> updateAdminSelfProfile(HttpServletRequest request, AdminUserProfileUpdateRequestDTO dto);
+    ResponseEntity<ApiResponse<UserDetailDTO>> updateAdminSelfProfile(HttpServletRequest request, UserProfileUpdateRequestDTO dto);
 }

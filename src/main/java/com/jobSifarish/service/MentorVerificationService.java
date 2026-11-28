@@ -8,7 +8,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
-public interface AdminMentorVerificationService {
+public interface MentorVerificationService {
 
     ResponseEntity<ApiResponse<List<MentorVerificationItemDTO>>> getMentorVerifications(
             String query,
