@@ -17,7 +17,6 @@ import com.jobSifarish.user.dao.UserRatingDAO;
 import com.jobSifarish.user.dto.*;
 import com.jobSifarish.user.entity.*;
 import com.jobSifarish.user.service.RefreshTokenService;
-import com.jobSifarish.user.service.UserService;
 import com.jobSifarish.util.AWSS3Utils;
 import com.jobSifarish.util.CommonUtils;
 import com.jobSifarish.util.HashIdUtil;
@@ -96,12 +95,12 @@ public class AdminUserServicesImpl implements AdminUserServices {
 
             String jwt = jwtUtil.generateToken(userDetails);
             RefreshTokenDO refreshToken = refreshTokenService.createRefreshToken(userDO);
-            UserProfileDTO profileDTO = UserProfileDTO.fromEntity(userDO);
-
             LoginResponse loginResponse = LoginResponse.builder()
                     .authorizationToken(jwt)
                     .refreshToken(refreshToken.getToken())
-                    .user(profileDTO)
+                    .email(userDO.getEmailAddress())
+                    .fullName(userDO.getFullName())
+                    .role(userDO.getUserRole() != null ? userDO.getUserRole().name() : "ADMIN")
                     .build();
 
             log.info("Administrator {} authenticated successfully", request.getEmailAddress());
@@ -158,7 +157,7 @@ public class AdminUserServicesImpl implements AdminUserServices {
     }
 
     // =========================================================================
-    // 2. MODERNIZED NORMAL USER DIRECTORY & 360° PROFILES
+    // 2. MODERNIZED NORMAL USER DIRECTORY & 360Ãƒâ€šÃ‚Â° PROFILES
     // =========================================================================
 
     @Override
@@ -540,8 +539,8 @@ public class AdminUserServicesImpl implements AdminUserServices {
     private AdminUserDetailDTO mapToDetail(UserDO user) {
         int reportsCount = user.getReportedTOUserDO() != null ? user.getReportedTOUserDO().size() : 0;
         int ratingsCount = user.getRatedForUserDOList() != null ? user.getRatedForUserDOList().size() : 0;
-        int jobsPosted = user.getJobDOList() != null ? user.getJobDOList().size() : 0;
-        int jobsApplied = user.getJobAppliedBy() != null ? user.getJobAppliedBy().size() : 0;
+        int jobsPosted = 0;
+        int jobsApplied = 0;
 
         int totalConnections = 0;
         if (userFriendDAO != null) {

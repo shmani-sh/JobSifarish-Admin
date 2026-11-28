@@ -5,12 +5,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-
-import com.jobSifarish.job.entity.JobDO;
-import com.jobSifarish.user.entity.UserDO;
 
 @Table(name = "skill_setdo")
 @Entity
@@ -24,10 +20,6 @@ public class SkillSetDO {
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	private UserDO userDO;
-
-	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "job_id")
-	private JobDO jobDO;
 
 	public Long getSkillId() {
 		return skillId;
@@ -53,14 +45,6 @@ public class SkillSetDO {
 		this.userDO = userDO;
 	}
 
-	public JobDO getJobDO() {
-		return jobDO;
-	}
-
-	public void setJobDO(JobDO jobDO) {
-		this.jobDO = jobDO;
-	}
-
 	public Long getSkillRefrenceId() {
 		return skillRefrenceId;
 	}
@@ -73,19 +57,18 @@ public class SkillSetDO {
 		super();
 	}
 
-	public SkillSetDO(Long skillRefrenceId, Long skillId, String skill, UserDO userDO, JobDO jobDO) {
+	public SkillSetDO(Long skillRefrenceId, Long skillId, String skill, UserDO userDO) {
 		super();
 		this.skillRefrenceId = skillRefrenceId;
 		this.skillId = skillId;
 		this.skill = skill;
 		this.userDO = userDO;
-		this.jobDO = jobDO;
 	}
 
 	@Override
 	public String toString() {
 		return "SkillSetDO [skillRefrenceId=" + skillRefrenceId + ", skillId=" + skillId + ", skill=" + skill
-				+ ", userDO=" + userDO + ", jobDO=" + jobDO + "]";
+				+ ", userDO=" + userDO + "]";
 	}
 
 }

@@ -13,5 +13,7 @@ public class LoginResponse {
 
     private String authorizationToken;
     private String refreshToken;
-    private UserProfileDTO user;
+    private String email;
+    private String fullName;
+    private String role;
 }

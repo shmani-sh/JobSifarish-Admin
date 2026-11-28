@@ -24,8 +24,6 @@ import com.jobSifarish.user.entity.EducationDetailDO;
 import com.jobSifarish.user.entity.ProfessionalDO;
 import com.jobSifarish.user.entity.ProjectDO;
 import com.jobSifarish.user.entity.SkillSetDO;
-import com.jobSifarish.job.entity.JobDO;
-import com.jobSifarish.job.entity.JobTypeDO;
 import com.jobSifarish.user.entity.UserDO;
 import com.jobSifarish.shared.constant.Constants;
 
@@ -133,7 +131,7 @@ public class CommonUtils {
 		return lst;
 	}
 
-	public static List<SkillSetDO> getSkillList(UserDO userDO, JobDO jobDO, JSONArray skillSetArray)
+	public static List<SkillSetDO> getSkillList(UserDO userDO, JSONArray skillSetArray)
 			throws JSONException {
 		List<SkillSetDO> skillSetDOs = new ArrayList<SkillSetDO>();
 		if (skillSetArray != null && skillSetArray.length() > 0) {
@@ -145,15 +143,12 @@ public class CommonUtils {
 				skillDO.setSkill(skillObject.optString(Constants.SKILL));
 				if (userDO != null) {
 					skillDO.setUserDO(userDO);
-				} else if (jobDO != null) {
-					skillDO.setJobDO(jobDO);
 				}
 				skillSetDOs.add(skillDO);
 			}
 		}
 		return skillSetDOs;
 	}
-
 	public static List<AchievementDO> getAchievementDO(UserDO userDO, JSONArray achievementArray) throws JSONException {
 		List<AchievementDO> achievementDOs = new ArrayList<AchievementDO>();
 		if (achievementArray != null && achievementArray.length() > 0) {
@@ -301,35 +296,6 @@ public class CommonUtils {
 		return professionalDOs;
 	}
 
-	public static JSONArray getJobTypeJson(List<JobTypeDO> jobTypeDOs) throws JSONException {
-		JSONArray jobTypeArray = new JSONArray();
-		for (JobTypeDO jobTypeDO : jobTypeDOs) {
-			JSONObject jobTypeObject = new JSONObject();
-			jobTypeObject.put(Constants.JOB_TYPE_ID, jobTypeDO.getJobTypeId());
-			jobTypeObject.put(Constants.JOB_TYPE, jobTypeDO.getJobType());
-			jobTypeArray.put(jobTypeObject);
-		}
-		return jobTypeArray;
-	}
-
-	public static List<JobTypeDO> getJobTypeList(JobDO jobDO, JSONArray jobTypeArray)
-			throws JSONException {
-
-		List<JobTypeDO> jobTypeDOs = new ArrayList<JobTypeDO>();
-		if (jobTypeArray != null && jobTypeArray.length() > 0) {
-			for (int indexCount = 0; indexCount < jobTypeArray.length(); indexCount++) {
-				JSONObject jobTypeObject = jobTypeArray.optJSONObject(indexCount);
-				String jobTypeString = jobTypeObject.optString(Constants.JOB_TYPE);
-				JobTypeDO jobTypeDO = new JobTypeDO();
-				jobTypeDO.setJobTypeId(jobTypeObject.optLong(Constants.JOB_TYPE_ID));
-				jobTypeDO.setJobDO(jobDO);
-				jobTypeDO.setJobType(jobTypeString);
-				jobTypeDOs.add(jobTypeDO);
-			}
-		}
-		return jobTypeDOs;
-	}
-
 	public static long getLongFromBigInt(Object object) {
 
 		long id = 0;
@@ -363,5 +329,23 @@ public class CommonUtils {
 		Random random = new Random();
 		int otp = 100000 + random.nextInt(99999);
 		return otp;
+	}
+
+	public static JSONObject createBasicJsonForUser(UserDO userDO) throws JSONException {
+		JSONObject jsonObject = new JSONObject();
+		if (userDO == null) {
+			return jsonObject;
+		}
+		jsonObject.put(Constants.USER_ID, userDO.getUserId());
+		jsonObject.put(Constants.FULL_NAME, userDO.getFullName());
+		jsonObject.put(Constants.JOB_PROFILE_NAME, userDO.getJobProfileName());
+		jsonObject.put(Constants.EMAIL_ADDRESS, userDO.getEmailAddress());
+		jsonObject.put(Constants.GENDER, userDO.getGender());
+		jsonObject.put(Constants.PROFILE_IMAGE_URL, userDO.getProfileImageUrl());
+		jsonObject.put(Constants.COVER_IMAGE_URL, userDO.getCoverImageUrl());
+		jsonObject.put(Constants.IS_EMAIL_VERIFED, userDO.isEmailVerified());
+		jsonObject.put(Constants.IS_OPEN_FOR_LIVE_SESSION, userDO.isAvailableForSession());
+		jsonObject.put(Constants.IS_VERIFIED_FROM_ADMIN_FOR_LIVE_SESSION, userDO.isMentorVerified());
+		return jsonObject;
 	}
 }

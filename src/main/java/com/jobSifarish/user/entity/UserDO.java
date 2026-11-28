@@ -4,10 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.jobSifarish.enums.Role;
 import com.jobSifarish.enums.UserStatus;
 import com.jobSifarish.enums.converter.RoleConverter;
-import com.jobSifarish.job.entity.ApplyJobDO;
-import com.jobSifarish.job.entity.JobBookmarkDO;
-import com.jobSifarish.job.entity.JobDO;
-import com.jobSifarish.job.entity.JobReportDO;
 import com.jobSifarish.payment.entity.PaymentDO;
 import com.jobSifarish.payment.entity.PaymentReceiverDO;
 import jakarta.persistence.*;
@@ -81,10 +77,6 @@ public class UserDO {
     @BatchSize(size = 20)
     private List<EducationDetailDO> educationDetailList;
 
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @OrderBy("postDate desc")
-    @BatchSize(size = 20)
-    private List<JobDO> jobDOList;
 
     @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @OrderBy("joinedFrom desc")
@@ -94,10 +86,6 @@ public class UserDO {
     @JsonIgnore
     @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<UserFriendListDO> userFriendListDOs;
-
-    @JsonIgnore
-    @OneToMany(mappedBy = "jobAppliedBy", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    private List<ApplyJobDO> jobAppliedBy;
 
     @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @BatchSize(size = 20)
@@ -175,12 +163,6 @@ public class UserDO {
     @ToString.Include
     private UserStatus userStatus = UserStatus.OFFLINE;
 
-    @OneToMany(mappedBy = "jobReportedBy", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    private List<JobReportDO> jobReportDOList;
-
-    @OneToMany(mappedBy = "jobBookmarkBy", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    private List<JobBookmarkDO> jobBookmarkDOList;
-
     @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<PaymentDO> paymentDOByList;
 
@@ -197,14 +179,6 @@ public class UserDO {
         this.userStatus = UserStatus.OFFLINE;
         this.userRole = Role.USER;
         this.isDeleted = false;
-    }
-
-    public List<JobDO> getJobDOList() {
-        return jobDOList;
-    }
-
-    public void setJobDOList(List<JobDO> jobDOList) {
-        this.jobDOList = jobDOList;
     }
 
     public Role getUserRole() {

@@ -21,7 +21,6 @@ import com.jobSifarish.session.enums.SessionStatus;
 import com.jobSifarish.shared.constant.Constants;
 import com.jobSifarish.user.dao.UserDAO;
 import com.jobSifarish.user.entity.UserDO;
-import com.jobSifarish.user.service.UserService;
 import com.jobSifarish.util.CommonUtils;
 import com.jobSifarish.util.HashIdUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,9 +58,6 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
 
     @Autowired
     private AdminPaymentDAO adminPaymentDAO;
-
-    @Autowired
-    private UserService userService;
 
     @Autowired
     private MessageService messageService;
@@ -200,13 +196,13 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
 
             UserDO paymentDoneByUserDO = paymentDO.getPaymentByUserDO();
             if (paymentDoneByUserDO != null) {
-                JSONObject userObject = userService.createBasicJsonForUser(paymentDoneByUserDO);
+                JSONObject userObject = CommonUtils.createBasicJsonForUser(paymentDoneByUserDO);
                 paymentObject.put(Constants.PAYMENT_DONE_BY_USER_DETAILS, userObject);
             }
 
             UserDO paymentRecieverByUserDO = paymentDO.getPaymentByUserDO();
             if (paymentRecieverByUserDO != null) {
-                JSONObject userObject = userService.createBasicJsonForUser(paymentRecieverByUserDO);
+                JSONObject userObject = CommonUtils.createBasicJsonForUser(paymentRecieverByUserDO);
                 paymentObject.put(Constants.PAYMENT_RECEIVER_USER_DETAILS, userObject);
             }
             dataObject.put(paymentObject);
@@ -591,7 +587,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentReceivedUserDO(),
                             "PAYOUT_DISBURSED",
                             payment.getPaymentId(),
-                            "🎉 Payout of ₹" + String.format("%.2f", netAmount) + " has been released to your account after 3-day verification!"
+                            "Ã°Å¸Å½â€° Payout of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " has been released to your account after 3-day verification!"
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send payout notification to mentor: {}", e.getMessage());
@@ -600,7 +596,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
         }
 
         totalDisbursed = Math.round(totalDisbursed * 100.0) / 100.0;
-        log.info("Escrow batch execution: Processed {} payouts, total ₹{}", processedIds.size(), totalDisbursed);
+        log.info("Escrow batch execution: Processed {} payouts, total Ã¢â€šÂ¹{}", processedIds.size(), totalDisbursed);
 
         PayoutBatchResultDTO result = PayoutBatchResultDTO.builder()
                 .totalProcessed(processedIds.size())
@@ -649,7 +645,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                         saved.getPaymentReceivedUserDO(),
                         "PAYOUT_DISBURSED",
                         saved.getPaymentId(),
-                        "🎉 Payout of ₹" + String.format("%.2f", netAmount) + " has been manually released by admin!"
+                        "Ã°Å¸Å½â€° Payout of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " has been manually released by admin!"
                 );
             } catch (Exception e) {
                 log.warn("Failed to send payout notification: {}", e.getMessage());
@@ -665,7 +661,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                 .netPayoutAmount(saved.getNetPayoutAmount())
                 .paymentStatus(saved.getPaymentStatus())
                 .payoutStatus("PAYMENT_RECEIVED")
-                .payoutStatusMessage("Payment of ₹" + String.format("%.2f", netAmount) + " released to mentor.")
+                .payoutStatusMessage("Payment of Ã¢â€šÂ¹" + String.format("%.2f", netAmount) + " released to mentor.")
                 .disbursedAt(saved.getDisbursedAt())
                 .payoutTransactionId(saved.getPayoutTransactionId())
                 .disputeStatus(saved.getDisputeStatus())
@@ -770,7 +766,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentReceivedUserDO(),
                             "DISPUTE_RESOLVED_MENTOR",
                             payment.getPaymentId(),
-                            "✅ Dispute review completed in your favor. Escrow payout has been unlocked/released."
+                            "Ã¢Å“â€¦ Dispute review completed in your favor. Escrow payout has been unlocked/released."
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send dispute resolved notification to mentor: {}", e.getMessage());
@@ -793,7 +789,7 @@ public class AdminPaymentServicesImpl implements AdminPaymentServices {
                             payment.getPaymentByUserDO(),
                             "DISPUTE_REFUND_APPROVED",
                             payment.getPaymentId(),
-                            "✅ Your dispute has been approved. A refund of ₹" + payment.getPaymentAmount() + " has been initiated."
+                            "Ã¢Å“â€¦ Your dispute has been approved. A refund of Ã¢â€šÂ¹" + payment.getPaymentAmount() + " has been initiated."
                     );
                 } catch (Exception e) {
                     log.warn("Failed to send dispute refund notification to learner: {}", e.getMessage());
