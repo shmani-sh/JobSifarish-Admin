@@ -17,6 +17,9 @@ import java.util.Optional;
 
 @Repository
 public interface UserDAO extends JpaRepository<UserDO, Long>, JpaSpecificationExecutor<UserDO>, UserSuggestionQueryRepository {
+    long countByMentorVerifiedTrue();
+    long countByUserBlockedTrue();
+
 
     @Query("select u from UserDO u where u.userId = :userId")
     Optional<UserDO> findByIdWithFullProfile(@Param("userId") Long userId);

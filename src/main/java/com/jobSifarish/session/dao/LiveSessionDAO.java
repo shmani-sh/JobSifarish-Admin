@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface LiveSessionDAO extends JpaRepository<LiveSessionDO, Long> {
+public interface LiveSessionDAO extends JpaRepository<LiveSessionDO, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<LiveSessionDO> {
+    long countByStatus(com.jobSifarish.session.enums.SessionStatus status);
+
 
     @Query("SELECT s FROM LiveSessionDO s WHERE s.learner = :learner " +
            "AND (:status IS NULL OR s.status = :status) ORDER BY s.scheduledStartTime DESC")

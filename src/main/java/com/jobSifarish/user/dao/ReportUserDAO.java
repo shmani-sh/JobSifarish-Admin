@@ -14,6 +14,8 @@ import com.jobSifarish.user.entity.UserDO;
 
 @Repository
 public interface ReportUserDAO extends JpaRepository<ReportUserDO, Long>, JpaSpecificationExecutor<ReportUserDO> {
+    long countByStatus(String status);
+
 
 	@Query("from ReportUserDO urd where urd.reportedByUserDO in (:userDO) and urd.reportedToUserDO in (:reportedToUserDO)")
 	public ReportUserDO findIsUserReported(UserDO userDO, UserDO reportedToUserDO);

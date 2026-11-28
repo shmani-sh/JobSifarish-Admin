@@ -1,8 +1,8 @@
 package com.jobSifarish.payment.scheduler;
 
-import com.jobSifarish.admin.service.AdminPaymentServices;
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.payment.dto.PayoutBatchResultDTO;
+import com.jobSifarish.service.AdminPaymentServices;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
