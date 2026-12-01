@@ -77,6 +77,15 @@ class AdminSecurityIntegrationTest {
     }
 
     @Test
+    void skillSetJobJoinColumnMatchesUserAppSchema() throws NoSuchFieldException {
+        jakarta.persistence.JoinColumn joinColumn = com.jobSifarish.user.entity.SkillSetDO.class
+                .getDeclaredField("jobDO")
+                .getAnnotation(jakarta.persistence.JoinColumn.class);
+        assertThat(joinColumn).isNotNull();
+        assertThat(joinColumn.name()).isEqualTo("job_id");
+    }
+
+    @Test
     void publicSignupIsClosed() throws Exception {
         mvc.perform(post("/api/admin/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"X\",\"email\":\"x@evil.com\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"ADMIN\"}"))

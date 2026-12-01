@@ -5,6 +5,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
@@ -23,6 +24,7 @@ public class SkillSetDO {
 
 	/** Skills of a job posting (JobDO.skillSetDOs is mappedBy this field; it was missing, so the app could not start). */
 	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "job_id")
 	private com.jobSifarish.job.entity.JobDO jobDO;
 
 	public com.jobSifarish.job.entity.JobDO getJobDO() {
