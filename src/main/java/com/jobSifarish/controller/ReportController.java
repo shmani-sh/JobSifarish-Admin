@@ -4,67 +4,51 @@ import com.jobSifarish.dto.ReportDecisionRequestDTO;
 import com.jobSifarish.dto.ReportDetailDTO;
 import com.jobSifarish.dto.ReportSummaryDTO;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.service.ReportService;
+import com.jobSifarish.service.ReportModerationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import com.jobSifarish.security.annotation.admin.IsStaff;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/reports")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Reports & Moderation", description = "Admin operations to inspect reported user profiles, audit dispute discussions, and execute moderation decisions")
+@IsStaff
+@Tag(name = "Admin - Reports & Moderation", description = "Reported user profiles, discussion transcripts and moderation decisions")
 public class ReportController {
 
-    private final ReportService reportService;
+    private final ReportModerationService reportService;
 
-    @Operation(
-            summary = "List Platform User Reports",
-            description = "Paginated exploration of reports submitted across the platform with optional keyword search and status filter"
-    )
+    @Operation(summary = "List user reports", description = "Status: ALL, ACTIVE, RESOLVED, WITHDRAWN, DISMISSED")
     @GetMapping
     public ResponseEntity<ApiResponse<List<ReportSummaryDTO>>> getReports(
-            @Parameter(description = "Keyword search matching reporter/reported user names, emails, comment, or report type")
-            @RequestParam(required = false) String query,
-            @Parameter(description = "Status filter: ALL, ACTIVE, RESOLVED, WITHDRAWN, DISMISSED")
+            @Parameter(description = "Keyword matching reporter/reported names, emails, comment or type") @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String status,
-            @Parameter(description = "Report category: HARASSMENT, SPAM, FAKE_PROFILE, INAPPROPRIATE_CONTENT, ALL")
             @RequestParam(defaultValue = "ALL") String reportType,
-            @Parameter(description = "1-based page number")
             @RequestParam(defaultValue = "1") int pageNo,
-            @Parameter(description = "Records per page")
             @RequestParam(defaultValue = "10") int noOfRecords) {
-        return reportService.getReports(query, status, reportType, pageNo, noOfRecords);
+        return ResponseEntity.ok(ApiResponse.page("User reports retrieved successfully",
+                reportService.getReports(query, status, reportType, pageNo, noOfRecords)));
     }
 
-    @Operation(
-            summary = "Get User Report Dossier",
-            description = "Retrieves full report details including reporter, accused user history, complaint, and dispute discussion transcript"
-    )
+    @Operation(summary = "Get report dossier")
     @GetMapping("/{reportId}")
-    public ResponseEntity<ApiResponse<ReportDetailDTO>> getReportDetail(
-            @Parameter(description = "Report ID (36-char encrypted HashID or numeric sequence)")
-            @PathVariable String reportId) {
-        return reportService.getReportDetail(reportId);
+    public ResponseEntity<ApiResponse<ReportDetailDTO>> getReportDetail(@PathVariable String reportId) {
+        return ResponseEntity.ok(ApiResponse.success("Report details retrieved", reportService.getReportDetail(reportId)));
     }
 
-    @Operation(
-            summary = "Execute Report Moderation Decision",
-            description = "Applies admin resolution: DISMISS, RESOLVE, WARN_USER, or SUSPEND_USER with audit remarks"
-    )
+    @Operation(summary = "Decide an ACTIVE report",
+            description = "DISMISS, RESOLVE, WARN_USER (notifies the user) or SUSPEND_USER (blocks, logs out, cancels & refunds upcoming sessions).")
     @PatchMapping("/{reportId}/decision")
     public ResponseEntity<ApiResponse<ReportDetailDTO>> decideReport(
-            @Parameter(description = "Report ID (36-char encrypted HashID or numeric sequence)")
             @PathVariable String reportId,
-            @Valid @RequestBody ReportDecisionRequestDTO request,
-            HttpServletRequest httpRequest) {
-        return reportService.decideReport(reportId, request, httpRequest);
+            @Valid @RequestBody ReportDecisionRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Report decision applied", reportService.decideReport(reportId, request)));
     }
 }

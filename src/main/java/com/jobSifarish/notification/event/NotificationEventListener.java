@@ -14,13 +14,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.event.EventListener;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
+/**
+ * Delivers notifications only AFTER the admin action's transaction commits. If the action rolls back
+ * (validation, gateway error, lock conflict), users are never told something happened that did not.
+ * In-app rows are written to the shared notification table; the user application pushes them to clients.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -30,16 +35,13 @@ public class NotificationEventListener {
     private final NotificationPreferenceService preferenceService;
 
     @Autowired(required = false)
-    private SimpMessagingTemplate messagingTemplate;
-
-    @Autowired(required = false)
     private JavaMailSender emailSender;
 
     @Value("${mail_reply_email:noreply.jobsifarish@gmail.com}")
     private String replyFromMail;
 
     @Async("mailTaskExecutor")
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void handleNotificationEvent(NotificationEvent event) {
         if (event == null || event.getReceiver() == null) {
             log.warn("Discarding null event or event without receiver");
@@ -91,17 +93,8 @@ public class NotificationEventListener {
                     .isNotificationRead(false)
                     .build();
 
-            NotificationDO saved = notificationDAO.save(entity);
-            NotificationItemDTO dto = NotificationItemDTO.fromEntity(saved, sender);
-
-            if (messagingTemplate != null && receiver.getEmailAddress() != null) {
-                try {
-                    messagingTemplate.convertAndSendToUser(receiver.getEmailAddress(), "/queue/notifications", dto);
-                    log.info("Pushed WebSocket notification [{}] to user {}", typeStr, receiver.getEmailAddress());
-                } catch (Exception wsEx) {
-                    log.warn("Failed to push WebSocket notification to {}: {}", receiver.getEmailAddress(), wsEx.getMessage());
-                }
-            }
+            notificationDAO.save(entity);
+            log.debug("Stored in-app notification [{}] for userId {}", typeStr, receiver.getUserId());
         } catch (Exception e) {
             log.error("Failed to deliver in-app notification to userId {}: {}", receiver.getUserId(), e.getMessage(), e);
         }

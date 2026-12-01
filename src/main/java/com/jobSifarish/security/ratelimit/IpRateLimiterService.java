@@ -1,98 +1,74 @@
 package com.jobSifarish.security.ratelimit;
 
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+/**
+ * Per-IP fixed-window rate limiting backed by {@link ExpiringCounterStore} (Redis, shared across instances).
+ *
+ * <p>Client IP resolution only trusts forwarding headers when the TCP peer is one of the configured
+ * reverse proxies (nginx on the same host by default). A client talking to the app directly cannot
+ * spoof {@code X-Forwarded-For: 127.0.0.1} to bypass limits any more.</p>
+ */
 @Service
-@Slf4j
 public class IpRateLimiterService {
 
-    private final Map<String, TokenBucket> buckets = new ConcurrentHashMap<>();
+    private final ExpiringCounterStore counters;
+    private final Set<String> trustedProxies;
+    private final boolean trustCloudflare;
 
-    /**
-     * Checks rate limit for a client IP under a specific tier.
-     * Consumes 1 token if available and returns detailed result.
-     *
-     * @param clientIp client IP address
-     * @param tier     rate limit tier (AUTH, OTP, GENERAL)
-     * @return RateLimitResult indicating whether request is allowed and metadata
-     */
+    public IpRateLimiterService(ExpiringCounterStore counters,
+                                @Value("${app.security.trusted-proxies:127.0.0.1,::1,0:0:0:0:0:0:0:1}") String trustedProxies,
+                                @Value("${app.security.trust-cloudflare-header:false}") boolean trustCloudflare) {
+        this.counters = counters;
+        this.trustedProxies = Arrays.stream(trustedProxies.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        this.trustCloudflare = trustCloudflare;
+    }
+
     public RateLimitResult checkRateLimit(String clientIp, RateLimitTier tier) {
-        String key = tier.name() + ":" + clientIp;
-        TokenBucket bucket = buckets.computeIfAbsent(
-                key,
-                k -> new TokenBucket(tier.getCapacity(), tier.getRefillTokens(), tier.getRefillPeriodMs())
-        );
-
-        boolean allowed = bucket.tryConsume(1);
-        if (allowed) {
-            return RateLimitResult.allowed(bucket.getAvailableTokens(), bucket.getCapacity());
-        } else {
-            return RateLimitResult.denied(bucket.getCapacity(), bucket.getSecondsUntilNextToken(), tier.getErrorMessage());
+        String key = "rl:" + tier.name() + ":" + clientIp;
+        long used = counters.increment(key, tier.getWindow());
+        if (used <= tier.getCapacity()) {
+            return RateLimitResult.allowed(tier.getCapacity() - used, tier.getCapacity());
         }
+        return RateLimitResult.denied(tier.getCapacity(), counters.secondsToReset(key), tier.getErrorMessage());
     }
 
-    /**
-     * Legacy helper method for single-bucket check.
-     */
-    public boolean allowRequest(String clientIp) {
-        RateLimitResult result = checkRateLimit(clientIp, RateLimitTier.OTP);
-        return result.isAllowed();
-    }
-
-    /**
-     * Extracts the real client IP address, handling Cloudflare, proxies, load balancers, and direct connections.
-     *
-     * @param request HTTP servlet request
-     * @return client IP string
-     */
     public String extractClientIp(HttpServletRequest request) {
-        // Cloudflare
-        String cfConnectingIp = request.getHeader("CF-Connecting-IP");
-        if (cfConnectingIp != null && !cfConnectingIp.isBlank()) {
-            return cfConnectingIp.trim();
+        String peer = request.getRemoteAddr();
+        if (peer == null || !trustedProxies.contains(peer)) {
+            return peer;
         }
-
-        // Standard proxy / load balancer forwarded header
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
+        if (trustCloudflare) {
+            String cf = request.getHeader("CF-Connecting-IP");
+            if (cf != null && !cf.isBlank()) {
+                return cf.trim();
+            }
         }
-
-        // Nginx / AWS ALB
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp.trim();
+        // nginx: proxy_set_header X-Real-IP $remote_addr  (overwrites anything the client sent)
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
         }
-
-        return request.getRemoteAddr();
-    }
-
-    /**
-     * Housekeeping: Purge buckets that haven't been accessed for over 1 hour.
-     * Runs every 30 minutes to keep memory footprint minimal.
-     */
-    @Scheduled(fixedRate = 30 * 60 * 1000)
-    public void cleanupStaleBuckets() {
-        long oneHourAgo = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1);
-        int initialSize = buckets.size();
-        buckets.entrySet().removeIf(entry -> entry.getValue().getLastAccessTimestamp() < oneHourAgo);
-        int removed = initialSize - buckets.size();
-        if (removed > 0) {
-            log.info("Rate limiter pruned {} inactive IP buckets. Active buckets: {}", removed, buckets.size());
+        // X-Forwarded-For: client-supplied values come first; the right-most entry not added by our own proxies is the real client
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String[] hops = forwarded.split(",");
+            for (int i = hops.length - 1; i >= 0; i--) {
+                String hop = hops[i].trim();
+                if (!hop.isEmpty() && !trustedProxies.contains(hop)) {
+                    return hop;
+                }
+            }
         }
-    }
-
-    /**
-     * Resets all rate limit buckets (useful for test environments).
-     */
-    public void resetAllBuckets() {
-        buckets.clear();
+        return peer;
     }
 }

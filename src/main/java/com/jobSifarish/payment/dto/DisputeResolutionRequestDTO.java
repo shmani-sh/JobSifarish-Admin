@@ -18,6 +18,7 @@ public class DisputeResolutionRequestDTO {
     @Pattern(regexp = "RELEASE_TO_MENTOR|REFUND_TO_LEARNER", message = "Decision must be either RELEASE_TO_MENTOR or REFUND_TO_LEARNER")
     private String decision;
 
+    @NotBlank(message = "Admin notes are required to resolve a dispute (kept in the audit log)")
     @Size(max = 1000, message = "Admin notes cannot exceed 1000 characters")
     private String adminNotes;
 }

@@ -49,25 +49,38 @@ public class AWSS3Utils {
 		return fallback;
 	}
 
+	// One thread-safe client for the whole application. Building a client per signed URL (one per row of
+	// every user list) created connection pools and credential chains thousands of times per minute.
+	private static volatile AmazonS3 cachedClient;
+	private static volatile boolean credentialsMissing;
+
 	public static AmazonS3 getS3Client() {
-		AmazonS3 s3client = null;
-		try {
-			String accessKey = getProperty(Constants.AWS_S3_ACCESS_KEY, System.getenv("AWS_S3_ACCESS_KEY"));
-			String secretKey = getProperty(Constants.AWS_S3_SECRET_KEY, System.getenv("AWS_S3_SECRET_KEY"));
-			if (accessKey == null || secretKey == null || accessKey.trim().isEmpty() || secretKey.trim().isEmpty()) {
-				logger.warn("AWS S3 access credentials not configured. S3 client unavailable.");
-				return null;
-			}
-			AWSCredentials credentials = new BasicAWSCredentials(accessKey, secretKey);
-			ClientConfiguration clientConfig = new ClientConfiguration();
-			clientConfig.setProtocol(Protocol.HTTP);
-			s3client = AmazonS3ClientBuilder.standard().withCredentials(new AWSStaticCredentialsProvider(credentials))
-					.withRegion(Regions.AP_SOUTH_1).build();
-			return s3client;
-		} catch (Exception e) {
-			logger.error("Error while getting s3 client: " + e);
+		AmazonS3 client = cachedClient;
+		if (client != null || credentialsMissing) {
+			return client;
 		}
-		return s3client;
+		synchronized (AWSS3Utils.class) {
+			if (cachedClient != null || credentialsMissing) {
+				return cachedClient;
+			}
+			try {
+				String accessKey = getProperty(Constants.AWS_S3_ACCESS_KEY, System.getenv("AWS_S3_ACCESS_KEY"));
+				String secretKey = getProperty(Constants.AWS_S3_SECRET_KEY, System.getenv("AWS_S3_SECRET_KEY"));
+				if (accessKey == null || secretKey == null || accessKey.trim().isEmpty() || secretKey.trim().isEmpty()) {
+					logger.warn("AWS S3 access credentials not configured. S3 client unavailable.");
+					credentialsMissing = true;
+					return null;
+				}
+				AWSCredentials credentials = new BasicAWSCredentials(accessKey, secretKey);
+				cachedClient = AmazonS3ClientBuilder.standard()
+						.withCredentials(new AWSStaticCredentialsProvider(credentials))
+						.withRegion(Regions.AP_SOUTH_1)
+						.build();
+			} catch (Exception e) {
+				logger.error("Error while creating S3 client: {}", e.getMessage());
+			}
+			return cachedClient;
+		}
 	}
 
 	public static String generateFileUploadUrl(String fullpath) throws Exception {

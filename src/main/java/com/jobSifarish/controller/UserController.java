@@ -2,142 +2,144 @@ package com.jobSifarish.controller;
 
 import com.jobSifarish.dto.*;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.service.UserServices;
+import com.jobSifarish.service.AdminAuthService;
+import com.jobSifarish.service.UserAdminService;
 import com.jobSifarish.user.dto.LoginRequest;
 import com.jobSifarish.user.dto.LoginResponse;
+import com.jobSifarish.user.dto.RefreshTokenRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.jobSifarish.security.annotation.admin.IsAdmin;
+import com.jobSifarish.security.annotation.admin.IsStaff;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * Enterprise REST controller for Administrative authentication, self-profile management,
- * global user directory exploration, user profile inspection, and account moderation (block/unblock).
- */
 @RestController
 @RequestMapping("/api/admin")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Users & Governance", description = "Admin authentication, directory discovery, 360Â° user inspection, profile editing, and moderation actions")
+@Tag(name = "Admin - Users & Governance", description = "Staff authentication, user directory, 360Â° inspection and account moderation")
 public class UserController {
 
-    private final UserServices adminServices;
+    private final AdminAuthService authService;
+    private final UserAdminService userService;
 
-    // =========================================================================
-    // 1. ADMIN AUTHENTICATION & ONBOARDING APIS
-    // =========================================================================
+    // ---------------------------------------------------------------- authentication
 
-    @Operation(summary = "Administrator Login", description = "Authenticates an administrator or moderator account and issues JWT access and refresh tokens")
+    @Operation(summary = "Staff login", description = "ADMIN / MODERATOR accounts only. Locked for 15 minutes after 5 failed attempts.")
     @PostMapping("/auth/login")
-    public ResponseEntity<ApiResponse<LoginResponse>> adminLogin(
-            @Valid @RequestBody LoginRequest request) {
-        return adminServices.adminLogin(request);
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Login successful", authService.login(request)));
     }
 
-    @Operation(summary = "Administrator Signup / Provisioning", description = "Provisions a new administrator or moderator account with designated role")
+    @Operation(summary = "Refresh the access token", description = "Rotates the refresh token; re-checks role / block status.")
+    @PostMapping("/auth/refresh")
+    public ResponseEntity<ApiResponse<LoginResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Token refreshed", authService.refresh(request.getRefreshToken())));
+    }
+
+    @Operation(summary = "Logout", description = "Revokes the refresh token of the current staff account.")
+    @PostMapping("/auth/logout")
+    @IsStaff
+    public ResponseEntity<ApiResponse<Void>> logout() {
+        authService.logout();
+        return ResponseEntity.ok(ApiResponse.messageOnly("Logged out"));
+    }
+
+    @Operation(summary = "Create a staff account (ADMIN only)",
+            description = "Creates an ADMIN or MODERATOR account. Not public: requires an authenticated administrator.")
     @PostMapping("/auth/signup")
-    public ResponseEntity<ApiResponse<UserSummaryDTO>> adminSignup(
-            @Valid @RequestBody SignupRequestDTO request) {
-        return adminServices.adminSignup(request);
+    @IsAdmin
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> createStaffAccount(@Valid @RequestBody SignupRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(201, "Staff account created", authService.createStaffAccount(request)));
     }
 
-    // =========================================================================
-    // 2. ADMIN SELF PROFILE APIS
-    // =========================================================================
+    // ---------------------------------------------------------------- self profile
 
-    @Operation(summary = "Get Authenticated Admin Profile", description = "Retrieves profile and administrative permissions of currently logged-in administrator")
+    @Operation(summary = "Get my profile")
     @GetMapping("/profile")
-    public ResponseEntity<ApiResponse<UserDetailDTO>> getAdminProfile(HttpServletRequest request) {
-        return adminServices.getAdminSelfProfile(request);
+    @IsStaff
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getProfile() {
+        return ResponseEntity.ok(ApiResponse.success("Profile retrieved", userService.getSelfProfile()));
     }
 
-    @Operation(summary = "Update Authenticated Admin Profile", description = "Updates personal contact and profile details of currently logged-in administrator")
+    @Operation(summary = "Update my profile", description = "Contact details only; role / block / verification cannot be self-edited.")
     @PutMapping("/profile")
-    public ResponseEntity<ApiResponse<UserDetailDTO>> updateAdminProfile(
-            HttpServletRequest request,
-            @RequestBody UserProfileUpdateRequestDTO dto) {
-        return adminServices.updateAdminSelfProfile(request, dto);
+    @IsStaff
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateProfile(@RequestBody UserProfileUpdateRequestDTO dto) {
+        return ResponseEntity.ok(ApiResponse.success("Profile updated", userService.updateSelfProfile(dto)));
     }
 
-    // =========================================================================
-    // 3. USER DIRECTORY & 360Â° INSPECTION APIS
-    // =========================================================================
+    // ---------------------------------------------------------------- directory
 
-    @Operation(summary = "Search & Filter Platform Users Directory", description = "Paginated exploration of platform users with keyword query (name/email/phone/city/headline), role filter, status filter (ACTIVE, BLOCKED, REPORTED, DELETED, ALL), verification flags, and custom sorting")
+    @Operation(summary = "Search the user directory",
+            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, MODERATOR, ADMIN.")
     @GetMapping("/platform-users")
+    @IsStaff
     public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
-            @Parameter(description = "Keyword query matching name, email, phone, headline, city, state, or country")
             @RequestParam(required = false) String query,
-            @Parameter(description = "Role filter (USER, ADMIN, RECRUITER, MODERATOR, ALL)")
             @RequestParam(defaultValue = "ALL") String role,
-            @Parameter(description = "Account status filter (ACTIVE, BLOCKED, REPORTED, DELETED, ALL)")
             @RequestParam(defaultValue = "ALL") String status,
-            @Parameter(description = "Filter by mentor verification status")
             @RequestParam(required = false) Boolean mentorVerified,
-            @Parameter(description = "Filter by email verification status")
             @RequestParam(required = false) Boolean emailVerified,
-            @Parameter(description = "Sort field (userId, fullName, email, rating, createdAt)")
-            @RequestParam(defaultValue = "userId") String sortBy,
-            @Parameter(description = "Sort direction (ASC, DESC)")
+            @Parameter(description = "userId, fullName, email, rating") @RequestParam(defaultValue = "userId") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDir,
-            @Parameter(description = "1-based page number")
             @RequestParam(defaultValue = "1") int pageNo,
-            @Parameter(description = "Records per page")
             @RequestParam(defaultValue = "10") int noOfRecords) {
-        return adminServices.getUsers(query, role, status, mentorVerified, emailVerified, sortBy, sortDir, pageNo, noOfRecords);
+        return ResponseEntity.ok(ApiResponse.page("Users retrieved successfully",
+                userService.getUsers(query, role, status, mentorVerified, emailVerified, sortBy, sortDir, pageNo, noOfRecords)));
     }
 
-    @Operation(summary = "View Detailed User 360Â° Profile", description = "Retrieves comprehensive user details including verification status, ratings, reports count, and activity stats by 36-char UUID, email, or numeric ID")
+    @Operation(summary = "View a user's 360Â° profile")
     @GetMapping("/platform-users/{userId}")
-    public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(
-            @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
-            @PathVariable String userId) {
-        return adminServices.getUserDetail(userId);
+    @IsStaff
+    public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(@PathVariable String userId) {
+        return ResponseEntity.ok(ApiResponse.success("User profile retrieved", userService.getUserDetail(userId)));
     }
 
-    @Operation(summary = "Soft Delete Platform User Account", description = "Deactivates a user account with audit remarks without losing relation data")
-    @DeleteMapping("/platform-users/{userId}")
-    public ResponseEntity<ApiResponse<UserSummaryDTO>> softDeleteUser(
-            @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
-            @PathVariable String userId,
-            @RequestParam(required = false, defaultValue = "Account deactivated by administrator") String remarks) {
-        return adminServices.softDeleteUser(userId, remarks);
-    }
+    // ---------------------------------------------------------------- moderation
 
-    @Operation(summary = "Restore Soft-Deleted Platform User Account", description = "Restores a soft-deleted or deactivated user account to active standing")
-    @PatchMapping("/platform-users/{userId}/restore")
-    public ResponseEntity<ApiResponse<UserSummaryDTO>> restoreUser(
-            @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
-            @PathVariable String userId,
-            @RequestParam(required = false, defaultValue = "Account restored by administrator") String remarks) {
-        return adminServices.restoreUser(userId, remarks);
-    }
-
-    // =========================================================================
-    // 4. USER MODERATION & GOVERNANCE ACTIONS (BLOCK / UNBLOCK)
-    // =========================================================================
-
-    @Operation(summary = "Block or Unblock User Account", description = "Updates user account suspension status with administrative audit remarks")
+    @Operation(summary = "Block / unblock (moderators) or delete / restore (admins) an account",
+            description = "Blocking logs the user out everywhere and cancels + refunds their upcoming sessions. Remarks required.")
     @PatchMapping("/platform-users/{userId}/status")
+    @IsStaff
     public ResponseEntity<ApiResponse<UserSummaryDTO>> updateUserStatus(
-            @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
             @Valid @RequestBody UserStatusUpdateRequestDTO request) {
-        return adminServices.updateUserStatus(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("Account status updated", userService.updateUserStatus(userId, request)));
     }
 
-    @Operation(summary = "Admin Update User Profile Details", description = "Allows administrator to edit user profile information, verification badges, or roles")
+    @Operation(summary = "Soft delete an account (ADMIN)")
+    @DeleteMapping("/platform-users/{userId}")
+    @IsAdmin
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> softDeleteUser(
+            @PathVariable String userId,
+            @Parameter(description = "Reason (required, audit log)") @RequestParam String remarks) {
+        return ResponseEntity.ok(ApiResponse.success("Account deactivated", userService.softDelete(userId, remarks)));
+    }
+
+    @Operation(summary = "Restore a soft-deleted account (ADMIN)")
+    @PatchMapping("/platform-users/{userId}/restore")
+    @IsAdmin
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> restoreUser(
+            @PathVariable String userId,
+            @Valid @RequestBody RemarksRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Account restored", userService.restore(userId, request.getRemarks())));
+    }
+
+    @Operation(summary = "Edit a user's profile details or role (ADMIN)",
+            description = "Block status and mentor verification are changed through their own endpoints.")
     @PutMapping("/platform-users/{userId}/profile")
+    @IsAdmin
     public ResponseEntity<ApiResponse<UserDetailDTO>> updateUserProfile(
-            @Parameter(description = "36-character encrypted UUID, email address, or numeric user ID")
             @PathVariable String userId,
             @RequestBody UserProfileUpdateRequestDTO request) {
-        return adminServices.updateUserProfile(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("User profile updated", userService.updateUserProfile(userId, request)));
     }
 }

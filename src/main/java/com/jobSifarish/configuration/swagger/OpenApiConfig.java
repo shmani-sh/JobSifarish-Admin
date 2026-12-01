@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
 public class OpenApiConfig {
 
     public static final String BEARER_AUTH_SCHEME = "bearerAuth";
@@ -39,9 +40,9 @@ public class OpenApiConfig {
     public OpenAPI customOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("JobSifarish REST API")
-                        .version("1.0.0")
-                        .description("Official REST API Documentation for JobSifarish recruitment & networking platform.")
+                        .title("JobSifarish Admin API")
+                        .version("2.0.0")
+                        .description("Administration, moderation and financial operations API for JobSifarish.")
                         .contact(new Contact().name("JobSifarish Team").email("service@jobsifarish.com"))
                         .license(new License().name("Proprietary").url("https://jobsifarish.com")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH_SCHEME))
@@ -51,44 +52,15 @@ public class OpenApiConfig {
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("Enter your JWT token directly or simply call /api/user/auth/login to auto-authenticate!")));
-    }
-
-    @Bean
-    public GroupedOpenApi userApiGroup() {
-        return GroupedOpenApi.builder()
-                .group("user")
-                .displayName("👤 User Platform")
-                .pathsToExclude("/api/admin/**")
-                .addOpenApiCustomizer(openApi -> openApi.setTags(List.of(
-                        new Tag().name("Authentication").description("Endpoints for user authentication, registration, session, and token management"),
-                        new Tag().name("User Profile").description("Endpoints for viewing and updating user profile details, skills, education, experience, achievements, and media"),
-                        new Tag().name("User Connections").description("Modern RESTful endpoints for professional networking, invitations, auto-acceptance, and connection feeds"),
-                        new Tag().name("Reviews & Ratings").description("Endpoints for permanent write-once user peer ratings, mentor reviews, and feedback"),
-                        new Tag().name("Reports & Dispute Resolution").description("Endpoints for reporting user profiles, dispute resolution threads, and report withdrawals"),
-                        new Tag().name("Password Management").description("Endpoints for password reset, OTP verification, and password change"),
-                        new Tag().name("User Dashboard").description("Endpoints for user dashboard metrics, statistics, and counters"),
-                        new Tag().name("Jobs & Recruitment Portal").description("Job postings, searches, bookmarks, and applications"),
-                        new Tag().name("Messaging").description("User chat messages, meetings, and history"),
-                        new Tag().name("Notifications").description("User activity and header notification counters"),
-                        new Tag().name("Payments").description("Razorpay orders, transactions, and payment history"),
-                        new Tag().name("Contact Us").description("Public inquiries and customer support queries"),
-                        new Tag().name("User - General & Legacy").description("User global search, live sessions, suggestions, and legacy endpoints")
-                )))
-                .build();
+                                .description("Call /api/admin/auth/login; the returned token is applied automatically.")));
     }
 
     @Bean
     public GroupedOpenApi adminApiGroup() {
         return GroupedOpenApi.builder()
                 .group("admin")
-                .displayName("🛠️ Admin Platform")
+                .displayName("Admin Platform")
                 .pathsToMatch("/api/admin/**")
-                .addOpenApiCustomizer(openApi -> openApi.setTags(List.of(
-                        new Tag().name("Admin - Users").description("Admin operations for managing users, reviews, approvals, and reports"),
-                        new Tag().name("Admin - Messages").description("Admin operations for viewing platform message logs"),
-                        new Tag().name("Admin - Payments").description("Admin operations for managing transactions and payments")
-                )))
                 .build();
     }
 
@@ -129,11 +101,7 @@ public class OpenApiConfig {
                                     var params = new URLSearchParams(window.location.search);
                                     var initialUrl = params.get('url');
                                     if (!initialUrl) {
-                                        if (window.location.pathname.indexOf('admin') !== -1 || window.location.href.indexOf('admin') !== -1) {
-                                            initialUrl = '/v3/api-docs/admin';
-                                        } else {
-                                            initialUrl = '/v3/api-docs/user';
-                                        }
+                                        initialUrl = '/v3/api-docs/admin';
                                     }
                                 """;
 

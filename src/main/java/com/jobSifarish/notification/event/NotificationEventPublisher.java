@@ -27,9 +27,11 @@ public class NotificationEventPublisher {
     }
 
     public void publish(UserDO sender, UserDO receiver, NotificationType type, Long typeId, String title, String message, String actionUrl, Map<String, Object> metadata) {
+        // The listener runs asynchronously after commit, outside this persistence context:
+        // materialise lazy proxies now so it can read name/email without a LazyInitializationException.
         NotificationEvent event = NotificationEvent.builder()
-                .sender(sender)
-                .receiver(receiver)
+                .sender(sender == null ? null : (UserDO) org.hibernate.Hibernate.unproxy(sender))
+                .receiver(receiver == null ? null : (UserDO) org.hibernate.Hibernate.unproxy(receiver))
                 .type(type)
                 .typeId(typeId)
                 .title(title)

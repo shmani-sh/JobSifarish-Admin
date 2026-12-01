@@ -1,7 +1,7 @@
 package com.jobSifarish.user.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.jobSifarish.enums.Role;
+import com.jobSifarish.security.role.Role;
 import com.jobSifarish.enums.UserStatus;
 import com.jobSifarish.enums.converter.RoleConverter;
 import com.jobSifarish.payment.entity.PaymentDO;
@@ -72,26 +72,26 @@ public class UserDO {
     private boolean isEmailVerified;
     private String jobProfileName;
 
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY)
     @OrderBy("sessionStart desc")
     @BatchSize(size = 20)
     private List<EducationDetailDO> educationDetailList;
 
 
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY)
     @OrderBy("joinedFrom desc")
     @BatchSize(size = 20)
     private List<ProfessionalDO> professionalDOs;
 
     @JsonIgnore
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY)
     private List<UserFriendListDO> userFriendListDOs;
 
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY)
     @BatchSize(size = 20)
     private List<SkillSetDO> skillSetDOs;
 
-    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "userDO", fetch = FetchType.LAZY)
     @BatchSize(size = 20)
     private List<AchievementDO> achievementDOs;
 
@@ -101,21 +101,21 @@ public class UserDO {
     @ToString.Include
     private Role userRole = Role.USER;
 
-    @OneToMany(mappedBy = "ratedForUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "ratedForUserDO", fetch = FetchType.LAZY)
     @OrderBy("createdTime desc")
     private List<UserRatingDO> ratedForUserDOList;
 
-    @OneToMany(mappedBy = "ratedByUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "ratedByUserDO", fetch = FetchType.LAZY)
     @OrderBy("createdTime desc")
     private List<UserRatingDO> ratedByUserDOList;
 
-    @OneToMany(mappedBy = "reportedByUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "reportedByUserDO", fetch = FetchType.LAZY)
     private List<ReportUserDO> reportedByUserDOList;
 
-    @OneToMany(mappedBy = "reportedToUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "reportedToUserDO", fetch = FetchType.LAZY)
     private List<ReportUserDO> reportedTOUserDO;
 
-    @OneToOne(mappedBy = "requestedUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToOne(mappedBy = "requestedUserDO", fetch = FetchType.LAZY)
     private RequestedUserForLiveSessionApprovalDO sessionApprovalDO;
 
     private double overAllRating;
@@ -163,16 +163,16 @@ public class UserDO {
     @ToString.Include
     private UserStatus userStatus = UserStatus.OFFLINE;
 
-    @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY)
     private List<PaymentDO> paymentDOByList;
 
-    @OneToMany(mappedBy = "paymentReceivedUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "paymentReceivedUserDO", fetch = FetchType.LAZY)
     private List<PaymentDO> paymentDOTOList;
 
-    @OneToMany(mappedBy = "paymentTOUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "paymentTOUserDO", fetch = FetchType.LAZY)
     private List<PaymentReceiverDO> paymentReceiverDOList;
 
-    @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY)
     private List<PaymentReceiverDO> paymentByDOList;
 
     public UserDO() {

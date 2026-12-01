@@ -5,12 +5,13 @@ import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.filters.IpRateLimitFilter;
 import com.jobSifarish.filters.JwtRequestFilter;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -25,18 +26,35 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
-@EnableWebSecurity
+/**
+ * Deny-by-default security for the admin service:
+ * <ul>
+ *   <li>only login / token refresh are public;</li>
+ *   <li>every other /api/admin/** call needs an admin-scoped JWT of an ADMIN or MODERATOR account,
+ *       with finer per-endpoint rules via {@code @PreAuthorize};</li>
+ *   <li>anything that is not an admin API (old user-app paths, static pages, websockets) is refused;</li>
+ *   <li>Swagger is reachable only when it is enabled ({@code SWAGGER_ENABLED=true}).</li>
+ * </ul>
+ */
 @Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfiguration {
 
-    @Autowired
-    private JwtRequestFilter jwtRequestFilter;
+    private static final String[] SWAGGER_PATHS = {
+            "/swagger-ui/**", "/swagger-ui.html", "/admin/swagger", "/v3/api-docs", "/v3/api-docs/**"
+    };
 
-    @Autowired
-    private IpRateLimitFilter ipRateLimitFilter;
+    private final JwtRequestFilter jwtRequestFilter;
+    private final IpRateLimitFilter ipRateLimitFilter;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    @Value("${app.cors.allowed-origins}")
+    private String allowedOrigins;
+
+    @Value("${springdoc.api-docs.enabled:false}")
+    private boolean swaggerEnabled;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -49,73 +67,62 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) throws Exception {
-        httpSecurity
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.disable()) // stateless bearer-token API, no cookies
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(c -> {})
+                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000)))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, authException) -> {
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.getWriter().write(objectMapper.writeValueAsString(
-                                    ApiResponse.error(401, "Full authentication is required to access this resource")
-                            ));
+                            String message = request.getAttribute("expired") != null
+                                    ? "Access token expired. Please refresh or log in again."
+                                    : "Full authentication is required to access this resource";
+                            write(response, HttpServletResponse.SC_UNAUTHORIZED, message);
                         })
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            response.getWriter().write(objectMapper.writeValueAsString(
-                                    ApiResponse.error(403, accessDeniedException.getMessage() != null ? accessDeniedException.getMessage() : "Access is denied")
-                            ));
-                        })
-                )
-                .authorizeHttpRequests(auth -> auth
-                        // WebSocket endpoints, Static Testing Studios & Google OAuth Flow
-                        .requestMatchers("/jobsifarish/ws/**", "/jobsifarish/ws", "/chat.html", "/mentorship.html", "/mentor.html", "/learner.html", "/api/google/oauth/**").permitAll()
-                        // Error dispatcher
-                        .requestMatchers("/error").permitAll()
-                        // Swagger & API Docs (User and Admin)
-                        .requestMatchers(
-                                "/swagger-ui/**", "/swagger-ui.html", "/swagger-admin", "/admin/swagger",
-                                "/v3/api-docs", "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**"
-                        ).permitAll()
-                        // Public user, auth, admin auth & webhook endpoints
-                        .requestMatchers(
-                                "/api/admin/auth/**",
-                                "/api/user/auth/**", "/api/auth/**", "/api/login", "/api/signup", "/api/validateEmail", "/api/user/email/**", "/api/hi",
-                                "/api/getAllJobs", "/api/searchJobByLocationTitle",
-                                "/api/getFilterList", "/api/viewJob", "/api/job/viewJob", "/api/job/getFilterList",
-                                "/api/getAdvJobSearchData", "/api/job/getAdvJobSearchData", "/api/globalSearch",
-                                "/api/viewUserProfile", "/api/getSkillList", "/api/saveSkill", "/api/deleteSkill",
-                                "/api/getPostedJobByUser", "/api/job/getPostedJobByUser", "/api/getSuggestedUserList", "/api/contactUs",
-                                "/api/password/forgot/**", "/api/user/password/forgot/**", "/api/payment/**", "/api/webhooks/**"
-                        ).permitAll()
-                        // Public Job search, suggestions, and public job viewing
-                        .requestMatchers(HttpMethod.GET, "/api/job/search", "/api/job/{jobId}", "/api/job/suggestions").permitAll()
-                        // Admin endpoints
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // All other requests require authentication
-                        .anyRequest().authenticated()
-                )
+                        .accessDeniedHandler((request, response, ex) ->
+                                write(response, HttpServletResponse.SC_FORBIDDEN, "You do not have permission to perform this action")))
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/error").permitAll();
+                    auth.requestMatchers("/api/admin/auth/login", "/api/admin/auth/refresh").permitAll();
+                    if (swaggerEnabled) {
+                        auth.requestMatchers(SWAGGER_PATHS).permitAll();
+                    }
+                    auth.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MODERATOR");
+                    auth.anyRequest().denyAll();
+                })
                 .addFilterBefore(ipRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class);
 
-        return httpSecurity.build();
+        return http.build();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        final CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of("*"));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(Arrays.asList("Authorization", "Content-Type", "Upgrade", "Connection", "Sec-WebSocket-Accept"));
-        configuration.setAllowCredentials(true);
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && !"*".equals(s))
+                .toList();
+
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(origins);
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
+        configuration.setExposedHeaders(List.of("X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"));
+        configuration.setAllowCredentials(false); // bearer tokens in headers, no cookies needed
         configuration.setMaxAge(3600L);
 
-        final UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/admin/**", configuration);
         return source;
+    }
+
+    private void write(HttpServletResponse response, int status, String message) throws java.io.IOException {
+        response.setContentType("application/json;charset=UTF-8");
+        response.setStatus(status);
+        response.getWriter().write(objectMapper.writeValueAsString(ApiResponse.error(status, message)));
     }
 }

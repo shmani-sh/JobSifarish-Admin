@@ -15,25 +15,33 @@ public class PlatformSessionSummaryDTO {
 
     private String sessionId;
     private String topic;
-    private String status; // REQUESTED, SCHEDULED, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, DISPUTED
+    @Schema(description = "REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED")
+    private String status;
     private Long scheduledStartTime;
     private Long scheduledEndTime;
     private int durationMinutes;
     private String meetingUrl;
     private Double amount;
     private String paymentStatus;
+    private Long paymentId;
+    @Schema(description = "Escrow state of the session payment (HELD_IN_ESCROW, PAYOUT_HOLD, DISPUTED_ON_HOLD, REFUNDED, DISBURSED...)")
+    private String escrowStatus;
+    @Schema(description = "NONE, RAISED, RESOLVED, RESOLVED_REFUNDED")
+    private String disputeStatus;
+    private boolean disputed;
+    private String cancellationReason;
 
-    // Mentor
+    // Mentor details
     private String mentorUserId;
     private String mentorName;
     private String mentorEmail;
 
-    // Learner
+    // Learner details
     private String learnerUserId;
     private String learnerName;
     private String learnerEmail;
 
-    // Rating
+    // Feedback
     private Double ratingValue;
     private String reviewComment;
 }

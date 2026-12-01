@@ -1,81 +1,70 @@
 package com.jobSifarish.filters;
 
-import java.io.IOException;
-
+import com.jobSifarish.security.CurrentAdmin;
+import com.jobSifarish.user.service.MyUserDetailService;
+import com.jobSifarish.util.JwtUtils;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.jobSifarish.user.service.MyUserDetailService;
-import com.jobSifarish.util.JwtUtils;
+import java.io.IOException;
 
-import io.jsonwebtoken.ExpiredJwtException;
-
-@Component
+/**
+ * Authenticates requests carrying an admin-scoped JWT.
+ * The user record (role, blocked, deleted) is re-read on every request, so blocking or demoting
+ * an admin takes effect immediately instead of when the token expires.
+ */
 @Slf4j
+@Component
+@RequiredArgsConstructor
 public class JwtRequestFilter extends OncePerRequestFilter {
-	@Autowired
-	private JwtUtils jwtUtils;
 
-	@Autowired
-	private MyUserDetailService user;
+	private final JwtUtils jwtUtils;
+	private final MyUserDetailService userDetailService;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
 			throws ServletException, IOException {
 
-		String requestPath = request.getRequestURI();
-		if (StringUtils.isNotEmpty(requestPath)
-				&& (requestPath.startsWith("/jobsifarish/ws")
-				|| requestPath.startsWith("/ws")
-				|| requestPath.startsWith("/v3/api-docs")
-				|| requestPath.startsWith("/swagger-ui")
-				|| requestPath.startsWith("/webjars")
-				|| requestPath.equals("/error"))) {
-			filterChain.doFilter(request, response);
-			return;
-		}
-
-		final String authorizationHadder = request.getHeader("Authorization");
-		String userName = null;
-		String jwt = null;
-		if (authorizationHadder != null && authorizationHadder.startsWith("Bearer ")) {
+		String header = request.getHeader("Authorization");
+		if (header != null && header.startsWith("Bearer ")
+				&& SecurityContextHolder.getContext().getAuthentication() == null) {
+			String jwt = header.substring(7);
 			try {
-				jwt = authorizationHadder.substring(7);
-				userName = jwtUtils.getUsernameFromToken(jwt);
-
-				if (userName != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-					UserDetails userDetails = this.user.loadUserByUsername(userName);
-					if (jwtUtils.validateToken(jwt, userDetails)) {
-						UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken = new UsernamePasswordAuthenticationToken(
+				Claims claims = jwtUtils.parseClaims(jwt);
+				if (!jwtUtils.isAdminToken(claims)) {
+					log.warn("Rejected non-admin token on {}", request.getRequestURI());
+				} else {
+					var userDetails = userDetailService.loadUserByUsername(claims.getSubject());
+					if (CurrentAdmin.isStaff(userDetails)) {
+						var authentication = new UsernamePasswordAuthenticationToken(
 								userDetails, null, userDetails.getAuthorities());
-						usernamePasswordAuthenticationToken
-								.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-						SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
+						authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+						SecurityContextHolder.getContext().setAuthentication(authentication);
+					} else {
+						log.warn("Rejected token of non-staff account {}", claims.getSubject());
 					}
 				}
-			} catch (ExpiredJwtException exception) {
-				log.warn("JWT token has expired: {}", exception.getMessage());
-				request.setAttribute("expired", exception.getMessage());
-			} catch (UsernameNotFoundException e) {
-				log.warn("User not found from JWT token: {}", e.getMessage());
-			} catch (Exception exception) {
-				log.error("Error processing JWT token: {}", exception.getMessage());
+			} catch (ExpiredJwtException e) {
+				request.setAttribute("expired", "Access token expired");
+			} catch (JwtException | IllegalArgumentException e) {
+				log.warn("Invalid JWT on {}: {}", request.getRequestURI(), e.getMessage());
+			} catch (RuntimeException e) {
+				// unknown / blocked / deleted / unverified account -> stay anonymous, entry point returns 401
+				log.warn("JWT account rejected on {}: {}", request.getRequestURI(), e.getMessage());
 			}
 		}
 		filterChain.doFilter(request, response);
 	}
-
 }

@@ -1,6 +1,6 @@
 package com.jobSifarish.user.service;
 
-import com.jobSifarish.enums.Role;
+import com.jobSifarish.security.role.Role;
 import com.jobSifarish.security.CustomUserDetails;
 import com.jobSifarish.security.UserAccountValidator;
 import com.jobSifarish.user.dao.UserDAO;

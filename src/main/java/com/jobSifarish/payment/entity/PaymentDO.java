@@ -2,14 +2,29 @@ package com.jobSifarish.payment.entity;
 
 import com.jobSifarish.enums.PaymentPurpose;
 import com.jobSifarish.message.entity.MessageDO;
+import com.jobSifarish.payment.enums.DisputeStatus;
+import com.jobSifarish.payment.enums.EscrowStatus;
 import com.jobSifarish.user.entity.UserDO;
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
-@Data
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * A learner payment held by the platform (shared table {@code paymentdo}).
+ * Status columns keep the string values the user application writes; use {@link #getEscrowStatus()} /
+ * {@link #getDispute()} for typed access inside the admin service.
+ */
+@Getter
+@Setter
 @Table(name = "paymentdo")
 @Entity
 public class PaymentDO {
+
+    /** Gateway payment statuses that mean the learner's money was actually captured. */
+    public static final Set<String> CAPTURED_STATUSES = Set.of("SUCCESS", "CAPTURED", "PAID", "COMPLETED");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -22,65 +37,91 @@ public class PaymentDO {
     private UserDO paymentReceivedUserDO;
 
     private Long paymentTime;
-    private double paymentAmount; // Gross amount paid by learner
-    private String transactionId;
-    private String orderId;
+    private double paymentAmount; // Gross amount paid by learner (INR)
+    private String transactionId; // Razorpay payment id (pay_...)
+    private String orderId;       // Razorpay order id (order_...)
 
     @Enumerated(EnumType.STRING)
     @Column(length = 50)
     private PaymentPurpose paymentPurpose = PaymentPurpose.LIVE_SESSION;
 
     @Column(length = 100)
-    private String referenceId; // Encrypted or numeric reference ID (e.g. sessionId, resumeId, subscriptionId)
+    private String referenceId; // e.g. encrypted sessionId
 
     @OneToOne(fetch = FetchType.LAZY)
     private MessageDO messageDO;
 
-    private String paymentStatus; // e.g. "SUCCESS", "PENDING", "REFUNDED"
+    private String paymentStatus; // "SUCCESS", "PENDING", "REFUNDED", ...
 
     @Column(columnDefinition = "varchar(255) default 'HELD_IN_ESCROW'")
-    private String paymentReceivingStatus = "HELD_IN_ESCROW"; // "HELD_IN_ESCROW", "SESSION_COMPLETED_PAYMENT_PROCESSING", "PAYMENT_RECEIVED", "DISBURSED", "DISPUTED_ON_HOLD"
+    private String paymentReceivingStatus = EscrowStatus.HELD_IN_ESCROW.dbValue();
 
-    // --- ESCROW & COMMISSION SETTINGS ---
+    // --- ESCROW & COMMISSION ---
 
     @Column(name = "platform_commission_percentage")
-    private Double platformCommissionPercentage = 10.0; // Default 10% platform charge
+    private Double platformCommissionPercentage = 10.0;
 
     @Column(name = "platform_commission_amount")
-    private Double platformCommissionAmount = 0.0; // Deducted platform fee amount
+    private Double platformCommissionAmount = 0.0;
 
     @Column(name = "net_payout_amount")
-    private Double netPayoutAmount = 0.0; // Amount payable/paid to mentor after fee deduction
+    private Double netPayoutAmount = 0.0;
 
     @Column(name = "expected_payout_date")
-    private Long expectedPayoutDate; // 3 days after session completion
+    private Long expectedPayoutDate; // end of the post-session hold window
 
     @Column(name = "disbursed_at")
-    private Long disbursedAt; // Exact timestamp when payout was released to mentor
+    private Long disbursedAt;
 
     @Column(name = "payout_transaction_id", length = 100)
-    private String payoutTransactionId; // Admin bank/UPI transfer reference ID to mentor
+    private String payoutTransactionId; // real bank UTR / UPI / RazorpayX reference entered by the approving admin
+
+    @Column(name = "payout_method", length = 30)
+    private String payoutMethod;
+
+    @Column(name = "payout_approved_by")
+    private String payoutApprovedBy;
+
+    @Column(name = "payout_remarks", length = 1000)
+    private String payoutRemarks;
 
     @Column(name = "dispute_status", length = 50)
-    private String disputeStatus = "NONE"; // "NONE", "RAISED", "RESOLVED"
+    private String disputeStatus = DisputeStatus.NONE.name();
 
     @Column(name = "dispute_reason", length = 1000)
     private String disputeReason;
 
-    // Backward compatibility aliases for legacy callers
-    public UserDO getPaymentRecievedUserDO() {
-        return paymentReceivedUserDO;
+    // --- REFUNDS (issued through the payment gateway) ---
+
+    @Column(name = "refund_id", length = 100)
+    private String refundId; // Razorpay refund id (rfnd_...)
+
+    @Column(name = "refund_amount")
+    private Double refundAmount;
+
+    @Column(name = "refund_requested_at")
+    private Long refundRequestedAt;
+
+    @Column(name = "refunded_at")
+    private Long refundedAt;
+
+    public EscrowStatus getEscrowStatus() {
+        return EscrowStatus.fromDb(paymentReceivingStatus);
     }
 
-    public void setPaymentRecievedUserDO(UserDO user) {
-        this.paymentReceivedUserDO = user;
+    public void setEscrowStatus(EscrowStatus status) {
+        this.paymentReceivingStatus = status.dbValue();
     }
 
-    public String getPaymentRecievingStatus() {
-        return paymentReceivingStatus;
+    public DisputeStatus getDispute() {
+        return DisputeStatus.fromDb(disputeStatus);
     }
 
-    public void setPaymentRecievingStatus(String status) {
-        this.paymentReceivingStatus = status;
+    public void setDispute(DisputeStatus status) {
+        this.disputeStatus = status.name();
+    }
+
+    public boolean isCaptured() {
+        return paymentStatus != null && CAPTURED_STATUSES.contains(paymentStatus.trim().toUpperCase(Locale.ROOT));
     }
 }

@@ -25,6 +25,18 @@ public class AdminPaymentOverviewDTO {
     @Schema(description = "Bookings or sessions with payment pending from learner")
     private PaymentMetricDTO paymentPending;
 
+    @Schema(description = "Payments frozen because the learner raised a dispute")
+    private PaymentMetricDTO paymentDisputed;
+
+    @Schema(description = "Refunds requested at the gateway and not yet confirmed")
+    private PaymentMetricDTO refundPending;
+
+    @Schema(description = "Refunds confirmed by the gateway")
+    private PaymentMetricDTO refunded;
+
+    @Schema(description = "Refunds the gateway rejected; need admin attention")
+    private PaymentMetricDTO refundFailed;
+
     // Flat fields for simple frontend access
     private Double paymentReceivedAmount;
     private Integer paymentReceivedCount;
@@ -39,8 +51,12 @@ public class AdminPaymentOverviewDTO {
     private Integer paymentPendingCount;
 
     // Platform Financial Totals
+    @Schema(description = "All captured learner payments that were not refunded")
     private Double totalGrossVolume;
+    @Schema(description = "Commission realised on payouts already disbursed")
     private Double totalPlatformCommissionEarned;
+    @Schema(description = "Commission expected on money still held (escrow / hold / dispute)")
+    private Double totalPlatformCommissionPending;
     private Double totalNetDisbursed;
     private String currency;
 }

@@ -1,6 +1,6 @@
 package com.jobSifarish.enums.converter;
 
-import com.jobSifarish.enums.Role;
+import com.jobSifarish.security.role.Role;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 

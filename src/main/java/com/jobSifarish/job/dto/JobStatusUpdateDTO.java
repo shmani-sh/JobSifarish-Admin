@@ -2,6 +2,7 @@ package com.jobSifarish.job.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.*;
 
 @Getter
@@ -9,13 +10,14 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@Schema(description = "Moderation status update request for a job posting")
+@Schema(description = "Admin moderation status change for a job posting")
 public class JobStatusUpdateDTO {
 
-    @NotBlank(message = "Status is required (ACTIVE, FLAGGED, SUSPENDED, CLOSED, DELETED)")
-    @Schema(description = "Target status", example = "SUSPENDED")
+    @NotBlank(message = "Status is required (ACTIVE, CLOSED, ARCHIVED, DELETED)")
+    @Schema(description = "Target status: ACTIVE, CLOSED, ARCHIVED, DELETED", example = "CLOSED")
     private String status;
 
-    @Schema(description = "Admin audit remarks or reason for action", example = "Reported as fraudulent company posting")
+    @NotBlank(message = "Remarks are required for job moderation (shown to the poster and kept in the audit log)")
+    @Size(max = 1000, message = "Remarks cannot exceed 1000 characters")
     private String remarks;
 }

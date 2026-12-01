@@ -91,11 +91,11 @@ public class MessageDO {
     @JoinColumn(name = "session_id")
     private LiveSessionDO liveSession;
 
-    @OneToOne(mappedBy = "messageDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToOne(mappedBy = "messageDO", fetch = FetchType.LAZY)
     @OrderBy("paymentTime desc")
     private PaymentDO paymentDO;
 
-    @OneToOne(mappedBy = "messageDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToOne(mappedBy = "messageDO", fetch = FetchType.LAZY)
     @OrderBy("paymentTime desc")
     private PaymentReceiverDO paymentReceiverDO;
 

@@ -22,7 +22,7 @@ public class MentorVerificationDecisionRequestDTO {
     private String remarks;
 
     @DecimalMin(value = "0.0", message = "Commission percentage must be at least 0.0%")
-    @DecimalMax(value = "100.0", message = "Commission percentage cannot exceed 100.0%")
-    @Schema(description = "Optional custom platform commission percentage (0.0% to 100.0%) for this mentor upon approval. If omitted, platform default is retained.", example = "8.0")
+    @DecimalMax(value = "50.0", message = "Commission percentage cannot exceed 50.0%")
+    @Schema(description = "Optional custom platform commission percentage (0.0% to 50.0%) for this mentor upon approval. If omitted, platform default is retained.", example = "8.0")
     private Double customCommissionPercentage;
 }

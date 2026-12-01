@@ -1,46 +1,72 @@
 package com.jobSifarish.payment.dao;
 
+import com.jobSifarish.payment.dao.projection.PaymentStatusTotals;
+import com.jobSifarish.payment.dao.projection.RefundTotals;
+import com.jobSifarish.payment.entity.PaymentDO;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
-import com.jobSifarish.payment.entity.PaymentDO;
-import com.jobSifarish.user.entity.UserDO;
-
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-public interface PaymentDAO extends JpaRepository<PaymentDO, Long> {
+public interface PaymentDAO extends JpaRepository<PaymentDO, Long>, JpaSpecificationExecutor<PaymentDO> {
 
-	@Query("from PaymentDO pd where pd.paymentId in(:paymentId)")
-	PaymentDO getPaymentDOById(Long paymentId);
+	/**
+	 * Row lock (SELECT ... FOR UPDATE) held until the surrounding transaction ends. Every money-moving
+	 * admin action loads the payment through this, so two admins / the scheduler can never act on the
+	 * same payment at the same time (no double payout, no payout after refund).
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
+	@Query("select p from PaymentDO p where p.paymentId = :id")
+	Optional<PaymentDO> findByIdForUpdate(@Param("id") Long id);
 
-	@Query("from PaymentDO pd where pd.paymentByUserDO = :paymentDoneByUserDO order by pd.paymentTime desc")
-	Page<PaymentDO> getPaymentDoneList(@Param("paymentDoneByUserDO") UserDO paymentDoneByUserDO, Pageable pageRequest);
+	boolean existsByPayoutTransactionId(String payoutTransactionId);
 
-	@Query("from PaymentDO pd where pd.paymentReceivedUserDO = :user order by pd.paymentTime desc")
-	Page<PaymentDO> getPaymentReceivedList(@Param("user") UserDO user, Pageable pageRequest);
+	@Override
+	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
+	Page<PaymentDO> findAll(org.springframework.data.jpa.domain.Specification<PaymentDO> spec, Pageable pageable);
 
-	@Query("from PaymentDO pd order by pd.paymentTime desc")
-	Page<PaymentDO> getPaymentList(Pageable pageRequest);
+	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
+	@Query(value = "select p from PaymentDO p where p.paymentReceivingStatus = 'SESSION_COMPLETED_PAYMENT_PROCESSING' " +
+			"and (p.disputeStatus is null or p.disputeStatus in ('NONE', 'RESOLVED')) " +
+			"and p.expectedPayoutDate is not null and p.expectedPayoutDate <= :now " +
+			"and upper(p.paymentStatus) in :captured order by p.expectedPayoutDate asc",
+			countQuery = "select count(p) from PaymentDO p where p.paymentReceivingStatus = 'SESSION_COMPLETED_PAYMENT_PROCESSING' " +
+					"and (p.disputeStatus is null or p.disputeStatus in ('NONE', 'RESOLVED')) " +
+					"and p.expectedPayoutDate is not null and p.expectedPayoutDate <= :now " +
+					"and upper(p.paymentStatus) in :captured")
+	Page<PaymentDO> findEligiblePayouts(@Param("now") Long now, @Param("captured") Collection<String> captured, Pageable pageable);
 
-	List<PaymentDO> findByPaymentReceivedUserDO(UserDO user);
-
-	List<PaymentDO> findByPaymentByUserDO(UserDO user);
-
-	Optional<PaymentDO> findByOrderId(String orderId);
-
-	Optional<PaymentDO> findByTransactionId(String transactionId);
-
-	Optional<PaymentDO> findByReferenceId(String referenceId);
-
-	@Query("from PaymentDO pd where pd.paymentReceivingStatus = 'SESSION_COMPLETED_PAYMENT_PROCESSING' " +
-			"and (pd.disputeStatus is null or pd.disputeStatus = 'NONE' or pd.disputeStatus = 'RESOLVED') " +
-			"and pd.expectedPayoutDate <= :currentTime")
-	List<PaymentDO> findEligibleEscrowPayouts(@Param("currentTime") Long currentTime);
-
-	@Query("from PaymentDO pd where pd.disputeStatus = 'RAISED' or pd.paymentReceivingStatus = 'DISPUTED_ON_HOLD' order by pd.paymentTime desc")
+	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
+	@Query(value = "select p from PaymentDO p where p.disputeStatus = 'RAISED' or p.paymentReceivingStatus = 'DISPUTED_ON_HOLD' order by p.paymentTime desc",
+			countQuery = "select count(p) from PaymentDO p where p.disputeStatus = 'RAISED' or p.paymentReceivingStatus = 'DISPUTED_ON_HOLD'")
 	Page<PaymentDO> findDisputedPayments(Pageable pageable);
+
+	@Query("select p.paymentId from PaymentDO p where p.paymentReceivingStatus = 'REFUND_PENDING' and p.refundId is not null")
+	List<Long> findPendingRefundIds();
+
+	/**
+	 * Totals per (escrow status, payment status). Commission/net fall back to the stored percentage
+	 * when the per-row amount was never filled in.
+	 */
+	@Query("select p.paymentReceivingStatus as receivingStatus, upper(p.paymentStatus) as paymentStatus, count(p) as total, " +
+			"coalesce(sum(p.paymentAmount), 0) as gross, " +
+			"coalesce(sum(case when p.platformCommissionAmount > 0 then p.platformCommissionAmount " +
+			"  else p.paymentAmount * coalesce(p.platformCommissionPercentage, 10.0) / 100.0 end), 0) as commission, " +
+			"coalesce(sum(case when p.netPayoutAmount > 0 then p.netPayoutAmount " +
+			"  else p.paymentAmount - p.paymentAmount * coalesce(p.platformCommissionPercentage, 10.0) / 100.0 end), 0) as net " +
+			"from PaymentDO p group by p.paymentReceivingStatus, upper(p.paymentStatus)")
+	List<PaymentStatusTotals> aggregateByStatus();
+
+	/** Refund count and amount per refund state (amount falls back to the gross amount for legacy rows). */
+	@Query("select p.paymentReceivingStatus as receivingStatus, count(p) as total, " +
+			"coalesce(sum(coalesce(p.refundAmount, p.paymentAmount)), 0) as amount from PaymentDO p " +
+			"where p.paymentReceivingStatus in ('REFUNDED_TO_LEARNER', 'REFUND_PENDING', 'REFUND_FAILED') group by p.paymentReceivingStatus")
+	List<RefundTotals> refundTotals();
 }

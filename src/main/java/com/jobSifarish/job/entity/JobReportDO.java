@@ -32,6 +32,24 @@ public class JobReportDO {
     @NotFound(action = NotFoundAction.IGNORE)
     private JobDO jobDO;
 
+    // --- Moderation (columns added by Flyway V1; the user app keeps inserting with the 'ACTIVE' default) ---
+
+    @Builder.Default
+    @Column(nullable = false, length = 30)
+    private String status = "ACTIVE"; // ACTIVE, DISMISSED, RESOLVED
+
+    @Column(name = "resolution_action", length = 50)
+    private String resolutionAction; // DISMISSED, RESOLVED, JOB_CLOSED, JOB_REMOVED
+
+    @Column(name = "resolution_remarks", length = 2000)
+    private String resolutionRemarks;
+
+    @Column(name = "resolved_by")
+    private String resolvedBy;
+
+    @Column(name = "resolved_time")
+    private Long resolvedTime;
+
     @PrePersist
     protected void onCreate() {
         if (this.reportedTime == null || this.reportedTime == 0) {

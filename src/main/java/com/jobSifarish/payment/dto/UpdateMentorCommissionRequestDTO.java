@@ -14,7 +14,7 @@ import lombok.*;
 public class UpdateMentorCommissionRequestDTO {
 
     @DecimalMin(value = "0.0", message = "Commission percentage must be at least 0.0%")
-    @DecimalMax(value = "100.0", message = "Commission percentage cannot exceed 100.0%")
-    @Schema(description = "Custom platform commission percentage (0.0% to 100.0%). Pass null or omit to reset to global platform default.", example = "7.5")
+    @DecimalMax(value = "50.0", message = "Commission percentage cannot exceed 50.0%")
+    @Schema(description = "Custom platform commission percentage (0.0% to 50.0%). Pass null or omit to reset to global platform default.", example = "7.5")
     private Double commissionPercentage;
 }

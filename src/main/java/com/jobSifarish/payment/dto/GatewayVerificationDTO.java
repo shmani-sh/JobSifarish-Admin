@@ -1,0 +1,22 @@
+package com.jobSifarish.payment.dto;
+
+import lombok.Builder;
+import lombok.Getter;
+
+import java.util.List;
+
+/** Result of checking our payment record against the live Razorpay payment before releasing money. */
+@Getter
+@Builder
+public class GatewayVerificationDTO {
+    private Long paymentId;
+    private String gatewayPaymentId;
+    private String gatewayStatus;
+    private Double gatewayAmount;
+    private Double gatewayAmountRefunded;
+    private Double recordedAmount;
+    private boolean amountMatches;
+    private boolean eligibleForPayout;
+    /** Human-readable reasons why the payout cannot be released yet (empty when eligible). */
+    private List<String> blockers;
+}

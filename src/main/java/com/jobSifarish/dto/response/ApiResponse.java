@@ -2,95 +2,54 @@ package com.jobSifarish.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
-import lombok.Setter;
+import org.springframework.data.domain.Page;
 
+import java.util.List;
+
+/**
+ * The one response envelope of the admin API: {@code code}, {@code status}, {@code message}, a typed
+ * {@code data} DTO and, for lists, a {@code page} block. Built only through the static factories, so every
+ * endpoint returns the same shape and no endpoint assembles JSON by hand.
+ */
 @Getter
-@Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ApiResponse<T> {
 
-    private Integer code;
-    private String status;
-    private String message;
-    private T data;
-    private PageMetadata page;
-    private Object meta;
+    private static final String SUCCESS = "SUCCESS";
+    private static final String ERROR = "ERROR";
 
-    public ApiResponse() {
-    }
+    private final Integer code;
+    private final String status;
+    private final String message;
+    private final T data;
+    private final PageMetadata page;
 
-    public ApiResponse(int code, String message, T data) {
+    private ApiResponse(int code, String status, String message, T data, PageMetadata page) {
         this.code = code;
-        this.status = (code >= 200 && code < 300) ? "SUCCESS" : "ERROR";
+        this.status = status;
         this.message = message;
         this.data = data;
-    }
-
-    public ApiResponse(int code, String message, T data, PageMetadata page) {
-        this(code, message, data);
         this.page = page;
     }
 
-    public ApiResponse(int code, String message, T data, PageMetadata page, Object meta) {
-        this(code, message, data, page);
-        this.meta = meta;
-    }
-
-    public ApiResponse(int code, String message) {
-        this(code, message, null);
-    }
-
     public static <T> ApiResponse<T> success(String message, T data) {
-        return new ApiResponse<>(200, message, data);
+        return success(200, message, data);
     }
 
     public static <T> ApiResponse<T> success(int code, String message, T data) {
-        return new ApiResponse<>(code, message, data);
+        return new ApiResponse<>(code, SUCCESS, message, data, null);
     }
 
-    public static <T> ApiResponse<T> success(String message, T data, PageMetadata page) {
-        return new ApiResponse<>(200, message, data, page);
-    }
-
-    public static <T> ApiResponse<T> success(int code, String message, T data, PageMetadata page) {
-        return new ApiResponse<>(code, message, data, page);
-    }
-
-    public static <T> ApiResponse<T> success(int code, String message, T data, PageMetadata page, Object meta) {
-        return new ApiResponse<>(code, message, data, page, meta);
+    /** A page of DTOs: {@code data} holds the items, {@code page} the paging block. */
+    public static <T> ApiResponse<List<T>> page(String message, Page<T> page) {
+        return new ApiResponse<>(200, SUCCESS, message, page.getContent(), PageMetadata.from(page));
     }
 
     public static <T> ApiResponse<T> messageOnly(String message) {
-        return new ApiResponse<>(200, message);
-    }
-
-    public static <T> ApiResponse<T> messageOnly(int code, String message) {
-        return new ApiResponse<>(code, message);
+        return new ApiResponse<>(200, SUCCESS, message, null, null);
     }
 
     public static <T> ApiResponse<T> error(int code, String message) {
-        ApiResponse<T> response = new ApiResponse<>();
-        response.setCode(code);
-        response.setStatus("ERROR");
-        response.setMessage(message);
-        return response;
-    }
-
-    public static <T> ApiResponse<T> error(String statusStr, String message) {
-        int statusCode = 500;
-        try {
-            statusCode = Integer.parseInt(statusStr);
-        } catch (Exception ignored) {
-            statusCode = switch (statusStr.toUpperCase()) {
-                case "BAD_REQUEST" -> 400;
-                case "UNAUTHORIZED" -> 401;
-                case "FORBIDDEN", "ACCOUNT_BLOCKED", "ACCOUNT_NOT_VERIFIED" -> 403;
-                case "NOT_FOUND", "USER_NOT_FOUND" -> 404;
-                case "CONFLICT" -> 409;
-                case "TOO_MANY_REQUESTS", "RATE_LIMIT_EXCEEDED" -> 429;
-                default -> 500;
-            };
-        }
-        return error(statusCode, message);
+        return new ApiResponse<>(code, ERROR, message, null, null);
     }
 }

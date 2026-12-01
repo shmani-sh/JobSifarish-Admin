@@ -1,7 +1,7 @@
 package com.jobSifarish.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.jobSifarish.enums.Role;
+import com.jobSifarish.security.role.Role;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 

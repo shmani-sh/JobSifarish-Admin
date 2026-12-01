@@ -81,22 +81,22 @@ public class JobDO {
 
     private Long updatedAt;
 
-    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY)
     private List<JobTypeDO> jobType;
 
-    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY)
     private List<SkillSetDO> skillSetDOs;
 
     @ManyToOne(fetch = FetchType.LAZY)
     private UserDO userDO;
 
-    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY)
     private List<ApplyJobDO> applyJobDOList;
 
-    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY)
     private List<JobReportDO> reportDOList;
 
-    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "jobDO", fetch = FetchType.LAZY)
     private List<JobBookmarkDO> bookmarkDOList;
 
     @PrePersist

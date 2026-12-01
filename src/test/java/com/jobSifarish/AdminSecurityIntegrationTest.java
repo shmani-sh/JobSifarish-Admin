@@ -1,0 +1,203 @@
+package com.jobSifarish;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobSifarish.security.role.Role;
+import com.jobSifarish.user.dao.UserDAO;
+import com.jobSifarish.user.entity.UserDO;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Boots the whole application (all beans, all repository queries validated) on an in-memory DB and checks
+ * the security rules end to end.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AdminSecurityIntegrationTest {
+
+    private static final String PASSWORD = "Str0ng!Passw0rd";
+
+    @Autowired MockMvc mvc;
+    @Autowired UserDAO userDAO;
+    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired ObjectMapper objectMapper;
+
+    @BeforeEach
+    void seedStaff() {
+        seed("admin@test.local", Role.ADMIN);
+        seed("moderator@test.local", Role.MODERATOR);
+        seed("member@test.local", Role.USER);
+    }
+
+    private void seed(String email, Role role) {
+        if (userDAO.findByEmailAddress(email) != null) return;
+        UserDO u = new UserDO();
+        u.setEmailAddress(email);
+        u.setFullName(role.name());
+        u.setPassword(passwordEncoder.encode(PASSWORD));
+        u.setEmailVerified(true);
+        u.setUserRole(role);
+        userDAO.save(u);
+    }
+
+    private String login(String email) throws Exception {
+        String body = mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailAddress\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode json = objectMapper.readTree(body);
+        return json.path("data").path("authorizationToken").asText();
+    }
+
+    @Test
+    void publicSignupIsClosed() throws Exception {
+        mvc.perform(post("/api/admin/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"X\",\"email\":\"x@evil.com\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(userDAO.findByEmailAddress("x@evil.com")).isNull();
+    }
+
+    @Test
+    void moderatorCannotCreateStaffOrTouchMoney() throws Exception {
+        String token = login("moderator@test.local");
+        mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"X\",\"email\":\"y@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/payment/overview").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCanUseFinanceAndCreateStaff() throws Exception {
+        String token = login("admin@test.local");
+        mvc.perform(get("/api/admin/payment/overview").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/disputes").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/audit-logs").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"New Mod\",\"email\":\"newmod@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"MODERATOR\"}"))
+                .andExpect(status().isCreated());
+        assertThat(userDAO.findByEmailAddress("newmod@test.local").getUserRole()).isEqualTo(Role.MODERATOR);
+    }
+
+    @Test
+    void regularUsersCannotLogInHere() throws Exception {
+        mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailAddress\":\"member@test.local\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokensFromTheUserAppAreRejected() throws Exception {
+        // same signing key, but no admin audience/scope -> what the user application issues
+        String userAppToken = Jwts.builder()
+                .setSubject("admin@test.local")
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor("jobSifarish_jwt_secure_secret_key_2026_modernized_for_java21_spring_boot_3_encryption_standard!"
+                        .getBytes(StandardCharsets.UTF_8)), SignatureAlgorithm.HS512)
+                .compact();
+        mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + userAppToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void oldUserAppRoutesAreNotExposed() throws Exception {
+        mvc.perform(get("/api/payment/anything")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/chat.html")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void everyFilteredListRunsAgainstTheDatabase() throws Exception {
+        String token = login("admin@test.local");
+        String[][] calls = {
+                {"/api/admin/platform-users", "query=a_b&role=ALL&status=REPORTED&mentorVerified=true&emailVerified=true&sortBy=name&sortDir=ASC"},
+                {"/api/admin/platform-users", "status=ACTIVE"},
+                {"/api/admin/platform-users", "status=BLOCKED"},
+                {"/api/admin/platform-users", "status=DELETED"},
+                {"/api/admin/sessions", "query=career&status=CONFIRMED"},
+                {"/api/admin/sessions", "status=DISPUTED"},
+                {"/api/admin/jobs", "query=dev&status=ACTIVE&location=pune&company=acme"},
+                {"/api/admin/job-reports", "status=ACTIVE&query=spam"},
+                {"/api/admin/reports", "query=abuse&status=ACTIVE&reportType=SPAM"},
+                {"/api/admin/mentor/verifications", "query=rahul&status=PENDING"},
+                {"/api/admin/payment/transactions", "escrowStatus=HELD_IN_ESCROW&disputeStatus=RAISED&query=order_1"},
+                {"/api/admin/payment/payouts/eligible", ""},
+                {"/api/admin/payment/disputes", ""},
+                {"/api/admin/disputes", "type=ALL&status=ALL"},
+                {"/api/admin/disputes", "status=CLOSED"},
+                {"/api/admin/disputes/counts", ""},
+                {"/api/admin/audit-logs", "targetType=user&adminEmail=Admin@Test.local&action=x"},
+        };
+        for (String[] call : calls) {
+            mvc.perform(get(call[0] + (call[1].isEmpty() ? "" : "?" + call[1])).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void keywordSearchTreatsWildcardsLiterally() throws Exception {
+        seed("discount@test.local", Role.USER);
+        UserDO u = userDAO.findByEmailAddress("discount@test.local");
+        u.setFullName("Flat 100% Mentor");
+        userDAO.save(u);
+        String token = login("admin@test.local");
+
+        JsonNode hit = objectMapper.readTree(mvc.perform(get("/api/admin/platform-users").param("query", "100%")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(hit.path("page").path("totalRecords").asLong()).isEqualTo(1);
+
+        // unescaped, "1_0" would match "100"
+        JsonNode miss = objectMapper.readTree(mvc.perform(get("/api/admin/platform-users").param("query", "1_0")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(miss.path("page").path("totalRecords").asLong()).isZero();
+    }
+
+    @Test
+    void disputeCountsAreATypedObject() throws Exception {
+        String token = login("admin@test.local");
+        JsonNode body = objectMapper.readTree(mvc.perform(get("/api/admin/disputes/counts")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(body.path("data").has("userReports")).isTrue();
+        assertThat(body.path("data").has("jobReports")).isTrue();
+        assertThat(body.path("data").has("sessionPayments")).isTrue();
+        assertThat(body.path("data").has("total")).isTrue();
+    }
+
+    @Test
+    void invalidFiltersReturn400NotEverything() throws Exception {
+        String token = login("admin@test.local");
+        mvc.perform(get("/api/admin/sessions").param("status", "IN_PROGRESS").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/jobs").param("status", "FLAGGED").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+}

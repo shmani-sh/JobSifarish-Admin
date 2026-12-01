@@ -15,15 +15,16 @@
 	<artifactId>JobSifarish-Admin</artifactId>
 	<version>1.0.0</version>
 	<packaging>jar</packaging>
-	<name>JobSifarish</name>
-	<description>JobSifarish Backend</description>
+	<name>JobSifarish-Admin</name>
+	<description>JobSifarish Admin governance microservice</description>
 
 	<properties>
 		<java.version>21</java.version>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<jjwt.version>0.11.5</jjwt.version>
 		<springdoc.version>2.5.0</springdoc.version>
 		<aws.sdk.version>1.12.680</aws.sdk.version>
-		<itextpdf.version>5.5.13.3</itextpdf.version>
 	</properties>
 
 	<dependencies>
@@ -31,10 +32,6 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -66,16 +63,19 @@
 			<optional>true</optional>
 		</dependency>
 
-		<!-- Database Drivers (MySQL and PostgreSQL support) -->
-		<dependency>
-			<groupId>com.mysql</groupId>
-			<artifactId>mysql-connector-j</artifactId>
-			<scope>runtime</scope>
-		</dependency>
+		<!-- Database Driver & Schema Migrations -->
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
 
 		<!-- AWS S3 SDK (excluding legacy commons-logging to use Spring JCL) -->
@@ -91,7 +91,7 @@
 			</exclusions>
 		</dependency>
 
-		<!-- JSON Processing -->
+		<!-- JSON Processing (also required by the Razorpay SDK) -->
 		<dependency>
 			<groupId>org.json</groupId>
 			<artifactId>json</artifactId>
@@ -130,28 +130,6 @@
 			<artifactId>commons-lang3</artifactId>
 		</dependency>
 
-		<!-- PDF Generation & Templates -->
-		<dependency>
-			<groupId>com.itextpdf</groupId>
-			<artifactId>itextpdf</artifactId>
-			<version>${itextpdf.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>com.itextpdf.tool</groupId>
-			<artifactId>xmlworker</artifactId>
-			<version>${itextpdf.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>net.sourceforge.htmlcleaner</groupId>
-			<artifactId>htmlcleaner</artifactId>
-			<version>2.29</version>
-		</dependency>
-		<dependency>
-			<groupId>org.antlr</groupId>
-			<artifactId>stringtemplate</artifactId>
-			<version>3.2.1</version>
-		</dependency>
-
 		<!-- Payment Gateway -->
 		<dependency>
 			<groupId>com.razorpay</groupId>
@@ -159,7 +137,7 @@
 			<version>1.4.3</version>
 		</dependency>
 
-		<!-- Redis Cache & Connection Pool -->
+		<!-- Redis (rate limiting, login lockout, cache) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-redis</artifactId>
@@ -173,6 +151,16 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

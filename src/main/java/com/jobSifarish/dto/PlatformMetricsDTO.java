@@ -58,14 +58,17 @@ public class PlatformMetricsDTO {
 
     // Financial Metrics
     @Schema(description = "Total gross transaction volume in INR", example = "152000.0")
-    private double grossTransactionVolume;
+    private Double grossTransactionVolume;
 
     @Schema(description = "Funds held safely in escrow", example = "24000.0")
-    private double fundsInEscrow;
+    private Double fundsInEscrow;
 
     @Schema(description = "Total disbursed payouts to mentors", example = "115000.0")
-    private double totalDisbursedPayouts;
+    private Double totalDisbursedPayouts;
 
     @Schema(description = "Platform revenue earned through commissions", example = "13000.0")
-    private double platformRevenue;
+    private Double platformRevenue;
+
+    @Schema(description = "Open items in the dispute queue per source")
+    private DisputeCountsDTO openDisputes;
 }

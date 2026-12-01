@@ -2,71 +2,67 @@ package com.jobSifarish.controller;
 
 import com.jobSifarish.dto.MentorVerificationDecisionRequestDTO;
 import com.jobSifarish.dto.MentorVerificationItemDTO;
+import com.jobSifarish.dto.RemarksRequestDTO;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.service.MentorVerificationService;
+import com.jobSifarish.service.MentorVerificationAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import com.jobSifarish.security.annotation.admin.IsAdmin;
+import com.jobSifarish.security.annotation.admin.IsStaff;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * Enterprise REST controller for Administrative review and verification of platform mentors.
- * Allows administrators to inspect candidate credentials (LinkedIn, GitHub, Portfolio, work history, skills)
- * and approve or decline mentor verification requests.
- */
 @RestController
 @RequestMapping("/api/admin/mentor/verifications")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Mentor Verifications", description = "Admin operations to audit, review credentials, and approve/reject mentor verification applications")
+@IsStaff
+@Tag(name = "Admin - Mentor Verifications", description = "Review mentor applications: approve, reject, revoke")
 public class MentorVerificationController {
 
-    private final MentorVerificationService verificationService;
+    private final MentorVerificationAdminService verificationService;
 
-    @Operation(
-            summary = "List Mentor Verification Requests",
-            description = "Paginated exploration of mentor verification requests with keyword query and status filter (PENDING, APPROVED, REJECTED, ALL)"
-    )
+    @Operation(summary = "List mentor verification requests", description = "Status: PENDING, APPROVED, REJECTED, REVOKED, ALL")
     @GetMapping
-    public ResponseEntity<ApiResponse<List<MentorVerificationItemDTO>>> getMentorVerifications(
-            @Parameter(description = "Keyword search matching candidate name, email, phone, headline, or city")
-            @RequestParam(required = false) String query,
-            @Parameter(description = "Status filter: PENDING, APPROVED, REJECTED, ALL")
+    public ResponseEntity<ApiResponse<List<MentorVerificationItemDTO>>> list(
+            @Parameter(description = "Keyword matching name, email, phone, headline or city") @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String status,
-            @Parameter(description = "1-based page number")
             @RequestParam(defaultValue = "1") int pageNo,
-            @Parameter(description = "Records per page")
             @RequestParam(defaultValue = "10") int noOfRecords) {
-        return verificationService.getMentorVerifications(query, status, pageNo, noOfRecords);
+        return ResponseEntity.ok(ApiResponse.page("Mentor verification requests retrieved",
+                verificationService.list(query, status, pageNo, noOfRecords)));
     }
 
-    @Operation(
-            summary = "Get Mentor Verification Details",
-            description = "Retrieves complete candidate dossier (LinkedIn, GitHub, Portfolio, experiences, skills, educations) by request ID, 36-char user UUID, or email"
-    )
-    @GetMapping("/{identifier}")
-    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> getMentorVerificationDetail(
-            @Parameter(description = "Request ID, 36-character user public UUID, or candidate email address")
-            @PathVariable String identifier) {
-        return verificationService.getMentorVerificationDetail(identifier);
+    @Operation(summary = "Get a request by its requestId (as returned by the list)")
+    @GetMapping("/{requestId}")
+    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> get(@PathVariable String requestId) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor verification retrieved", verificationService.getByRequestId(requestId)));
     }
 
-    @Operation(
-            summary = "Approve or Reject Mentor Verification",
-            description = "Decides candidate mentor verification request. Updates verification badges, session availability, and dispatches real-time notification to candidate"
-    )
-    @PatchMapping("/{identifier}")
-    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> decideMentorVerification(
-            @Parameter(description = "Request ID, 36-character user public UUID, or candidate email address")
-            @PathVariable String identifier,
-            @Valid @RequestBody MentorVerificationDecisionRequestDTO request,
-            HttpServletRequest httpServletRequest) {
-        return verificationService.decideMentorVerification(identifier, request, httpServletRequest);
+    @Operation(summary = "Find the request of a user", description = "By encrypted/numeric user id or email")
+    @GetMapping("/by-user/{userIdOrEmail}")
+    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> getByUser(@PathVariable String userIdOrEmail) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor verification retrieved", verificationService.getByUser(userIdOrEmail)));
+    }
+
+    @Operation(summary = "Approve or reject a PENDING request", description = "Rejection requires remarks (shown to the applicant).")
+    @PatchMapping("/{requestId}")
+    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> decide(
+            @PathVariable String requestId,
+            @Valid @RequestBody MentorVerificationDecisionRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor verification decided", verificationService.decide(requestId, request)));
+    }
+
+    @Operation(summary = "Revoke an APPROVED mentor", description = "Disables hosting and cancels + refunds the mentor's upcoming sessions.")
+    @PostMapping("/{requestId}/revoke")
+    @IsAdmin
+    public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> revoke(
+            @PathVariable String requestId,
+            @Valid @RequestBody RemarksRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor verification revoked", verificationService.revoke(requestId, request.getRemarks().trim())));
     }
 }

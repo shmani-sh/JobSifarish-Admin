@@ -59,3 +59,83 @@ location /api/admin/ {
 - **Mentor Verification:** /api/admin/mentor/verifications/**
 - **Financials & Escrow:** /api/admin/payment/**
 - **Disputes & Reports:** /api/admin/reports/**
+
+---
+
+## 🔐 Security model (v2)
+- Only `POST /api/admin/auth/login` and `POST /api/admin/auth/refresh` are public. Everything else needs an **admin-scoped** JWT
+  (tokens issued by the user application are rejected here, even though they use the same signing key).
+- Roles: **ADMIN** = everything. **MODERATOR** = users (view/block regular users), mentor verification (approve/reject),
+  reports, job reports, jobs, sessions (view), dispute queue, dashboard without money figures.
+  Payments, refunds, payouts, commission, session cancel/complete, role edits, delete/restore, staff creation,
+  private-message audit and the audit log are **ADMIN only**.
+- Login lockout: 5 wrong passwords → account locked for 15 minutes. Rate limits are per real client IP
+  (forwarding headers are trusted only from `ADMIN_TRUSTED_PROXIES`, default: nginx on localhost).
+- Every admin action is written to `admin_audit_log` (`GET /api/admin/audit-logs`).
+
+### First administrator (DB script)
+Staff accounts can only be created by a logged-in ADMIN (`POST /api/admin/auth/signup`). Seed the first one directly:
+```sql
+-- password hash: BCrypt (cost 10+), e.g. generate with `htpasswd -bnBC 12 "" 'YourStrongPassword' | tr -d ':\n'`
+INSERT INTO userdo (email_address, full_name, password, user_role, is_email_verified, is_user_blocked,
+                    is_deleted, available_for_session, mentor_verified, user_status, over_all_rating, otp)
+VALUES ('admin@yourdomain.com', 'Platform Admin', '$2a$12$REPLACE_WITH_BCRYPT_HASH', 'ADMIN', true, false,
+        false, false, false, 'OFFLINE', 0, 0);
+```
+Use a **lower-case** email (login normalises to lower case). Check the column list against your `userdo` table before running.
+
+## ⚙️ Server environment variables (new)
+| Variable | Purpose | Default |
+|---|---|---|
+| `ADMIN_CORS_ALLOWED_ORIGINS` | Admin web panel origin(s), comma separated | localhost dev ports |
+| `ADMIN_TRUSTED_PROXIES` | Reverse proxies allowed to set `X-Real-IP` / `X-Forwarded-For` | `127.0.0.1,::1` |
+| `SWAGGER_ENABLED` | Set `false` in production | `true` |
+| `ADMIN_DDL_AUTO` | Hibernate schema mode (`validate` recommended; `none` to skip the check) | `validate` |
+
+Schema changes owned by this service are applied by Flyway from `src/main/resources/db/migration`
+(history table `admin_flyway_schema_history`). Hibernate no longer alters the shared database.
+
+## 💸 Money flow
+1. Learner pays (user app) → `HELD_IN_ESCROW`.
+2. Session completed → `PAYOUT_HOLD` with `expectedPayoutDate = completion + app.payment.escrow-hold-days`.
+3. `GET /api/admin/payment/payouts/eligible` lists payouts whose hold ended. Nothing is paid automatically.
+4. `GET /api/admin/payment/payouts/{id}/verify` checks the live Razorpay payment (captured, amount, no refunds).
+5. Admin transfers the money, then `POST /api/admin/payment/payouts/{id}/disburse` with the real UTR / UPI / RazorpayX reference.
+6. Refunds (`/transactions/{id}/refund`, dispute `REFUND_TO_LEARNER`, admin session cancel, account suspension) are
+   issued through Razorpay → `REFUND_PENDING` → `REFUNDED` when Razorpay confirms (reconciled every 10 minutes).
+
+## 🔁 API changes for the admin frontend
+| Old | New |
+|---|---|
+| `POST /api/admin/payment/list` (raw JSON) | `GET /api/admin/payment/transactions?escrowStatus=&disputeStatus=&query=&pageNo=&noOfRecords=` |
+| `POST /api/admin/payment/save`, `/update/status` | **Removed** (payments only come from the gateway) |
+| `POST /api/admin/payment/payouts/process-eligible` | **Removed** → `GET /payouts/eligible` + `GET /payouts/{id}/verify` + `POST /payouts/{id}/disburse` (body: `payoutReference`, `payoutMethod`, `remarks`) |
+| `POST /disputes/{id}/resolve` | Same path; `adminNotes` now required; returns the payment item |
+| — | `POST /api/admin/payment/transactions/{id}/refund` (body: `reason`) |
+| `POST /api/admin/messages/list` (raw JSON) | `GET /api/admin/messages?conversationId=` or `?userA=&userB=`, plus required `reason` |
+| `GET/PATCH /api/admin/mentor/verifications/{identifier}` | `{requestId}` only (the id returned by the list); `GET /by-user/{userIdOrEmail}`; `POST /{requestId}/revoke` |
+| `PATCH /api/admin/sessions/{id}/status` | Only `CANCELLED` / `COMPLETED`; `remarks` required |
+| `PATCH /api/admin/jobs/{id}/status` | Statuses `ACTIVE, CLOSED, ARCHIVED, DELETED`; `remarks` required |
+| `PATCH /api/admin/platform-users/{id}/status` | `remarks` required; delete/restore flags ADMIN only |
+| `DELETE /api/admin/platform-users/{id}` | `remarks` query param required |
+| `PATCH /api/admin/platform-users/{id}/restore` | Body `{ "remarks": "..." }` |
+| `POST /api/admin/auth/signup` | Requires ADMIN token; `role` (ADMIN/MODERATOR) required; strong password |
+| — | `POST /api/admin/auth/refresh`, `POST /api/admin/auth/logout` |
+| — | `GET /api/admin/disputes?type=&status=`, `GET /api/admin/disputes/counts` |
+| — | `GET /api/admin/job-reports`, `GET /api/admin/job-reports/{id}`, `PATCH /api/admin/job-reports/{id}/decision` |
+| — | `GET /api/admin/audit-logs` |
+| Unknown filter values silently returned everything | Now `400 Bad Request` |
+| `GET /disputes/counts` → `{ "USER_REPORT": n, ... }` | `{ "userReports": n, "jobReports": n, "sessionPayments": n, "total": n }` |
+| Dashboard `openDisputesByType` (map) | `openDisputes` (same object as `/disputes/counts`) |
+| Search text `%` / `_` acted as wildcards | Matched literally |
+
+## 🧱 Code conventions
+- **Responses:** every endpoint returns `ApiResponse<SomeDTO>` (or `ApiResponse<List<SomeDTO>>` plus a `page` block).
+  No `Map`, `JSONObject` or entity is ever serialised. Services return DTOs / `Page<DTO>`; only controllers
+  wrap them with `ApiResponse.success(...)` / `ApiResponse.page(...)`.
+- **Queries:** services never build predicates. Search filters are parsed into a criteria record
+  (`specification/criteria/*Criteria`), and the matching `specification/*Specifications` class turns it into a
+  JPA `Specification`. Fixed queries stay as `@Query` methods on the DAO.
+- **Aggregates:** `@Query` aggregates return typed projections (`IdCount`, `PaymentStatusTotals`, `RefundTotals`,
+  `CountAndAmount`), never `Object[]`.
+- **Paging:** `Paging.of(pageNo, noOfRecords, defaultSize, sort)`; `pageNo` is 1-based, page size is capped at 100.

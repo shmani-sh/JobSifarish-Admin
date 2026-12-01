@@ -21,6 +21,14 @@ public class SkillSetDO {
 	@ManyToOne(fetch = FetchType.LAZY)
 	private UserDO userDO;
 
+	/** Skills of a job posting (JobDO.skillSetDOs is mappedBy this field; it was missing, so the app could not start). */
+	@ManyToOne(fetch = FetchType.LAZY)
+	private com.jobSifarish.job.entity.JobDO jobDO;
+
+	public com.jobSifarish.job.entity.JobDO getJobDO() {
+		return jobDO;
+	}
+
 	public Long getSkillId() {
 		return skillId;
 	}
@@ -67,8 +75,7 @@ public class SkillSetDO {
 
 	@Override
 	public String toString() {
-		return "SkillSetDO [skillRefrenceId=" + skillRefrenceId + ", skillId=" + skillId + ", skill=" + skill
-				+ ", userDO=" + userDO + "]";
+		return "SkillSetDO [skillRefrenceId=" + skillRefrenceId + ", skillId=" + skillId + ", skill=" + skill + "]";
 	}
 
 }

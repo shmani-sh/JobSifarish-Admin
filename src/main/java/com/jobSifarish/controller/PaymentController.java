@@ -2,110 +2,131 @@ package com.jobSifarish.controller;
 
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.payment.dto.*;
-import com.jobSifarish.service.PaymentServices;
+import com.jobSifarish.payment.service.PaymentAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import com.jobSifarish.security.annotation.finance.IsFinance;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Financial operations. ADMIN only: moderators cannot see or move money.
+ * Payments can no longer be created or edited by hand: they come from the payment gateway, and admins
+ * can only verify, release, refund, or resolve disputes on them.
+ */
 @RestController
-@RequestMapping(value = "/api/admin/payment")
-@CrossOrigin
-@Tag(name = "Admin - Payments", description = "Admin operations for managing transactions, payments, financial overview, platform commission rates, dispute resolution, and escrow payouts")
+@RequestMapping("/api/admin/payment")
+@RequiredArgsConstructor
+@IsFinance
+@Tag(name = "Admin - Payments", description = "Escrow, gateway-verified payouts, Razorpay refunds, disputes and commission")
 public class PaymentController {
 
-    @Autowired
-    private PaymentServices paymentServices;
+    private final PaymentAdminService paymentService;
 
-    @PostMapping(value = "/list")
-    public ResponseEntity<String> getPaymentList(@RequestBody String requestBody) throws Exception {
-        return paymentServices.getPaymentList(requestBody);
+    @Operation(summary = "List payments", description = "Filter by escrowStatus (HELD_IN_ESCROW, PAYOUT_HOLD, DISPUTED_ON_HOLD, REFUND_PENDING, REFUND_FAILED, REFUNDED, DISBURSED), disputeStatus, or search order/payment id / emails.")
+    @GetMapping("/transactions")
+    public ResponseEntity<ApiResponse<List<AdminPaymentItemDTO>>> listTransactions(
+            @RequestParam(defaultValue = "ALL") String escrowStatus,
+            @RequestParam(defaultValue = "ALL") String disputeStatus,
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.page("Payments retrieved",
+                paymentService.listTransactions(escrowStatus, disputeStatus, query, pageNo, noOfRecords)));
     }
 
-    @PostMapping("/save")
-    public ResponseEntity<String> saveTransaction(HttpServletRequest request, @RequestBody String requestBody) {
-        return paymentServices.saveTransaction(request, requestBody);
+    @Operation(summary = "Get one payment")
+    @GetMapping("/transactions/{paymentId}")
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> getTransaction(@PathVariable Long paymentId) {
+        return ResponseEntity.ok(ApiResponse.success("Payment retrieved", paymentService.getTransaction(paymentId)));
     }
 
-    @PostMapping("/update/status")
-    public ResponseEntity<String> updateTransactionStatus(HttpServletRequest request, @RequestBody String requestBody) {
-        return paymentServices.updateTransactionStatus(request, requestBody);
-    }
-
-    @Operation(summary = "Get admin payment overview metrics", description = "Retrieves aggregated financial overview: payment received (in escrow), payment processed (in 3-day hold), payment completed (disbursed), and payment pending.")
-    @GetMapping("/overview")
+    @Operation(summary = "Financial overview", description = "Escrow, payout hold, disbursed, disputed, refunds and commission, computed with SQL aggregates.")
+    @GetMapping({"/overview", "/summary"})
     public ResponseEntity<ApiResponse<AdminPaymentOverviewDTO>> getPaymentOverview() {
-        return paymentServices.getPaymentOverview();
+        return ResponseEntity.ok(ApiResponse.success("Payment overview retrieved", paymentService.overview()));
     }
 
-    @Operation(summary = "Get admin payment overview metrics (alias)", description = "Alias for /overview returning payment received, processed, completed, and pending.")
-    @GetMapping("/summary")
-    public ResponseEntity<ApiResponse<AdminPaymentOverviewDTO>> getPaymentSummary() {
-        return paymentServices.getPaymentOverview();
-    }
-
-    @Operation(summary = "Get current platform commission rate", description = "Retrieves the active global default commission percentage deducted from mentor earnings.")
+    @Operation(summary = "Get platform commission rate")
     @GetMapping("/commission")
     public ResponseEntity<ApiResponse<CommissionRateDTO>> getCommissionRate() {
-        return paymentServices.getCommissionRate();
+        return ResponseEntity.ok(ApiResponse.success("Commission rate retrieved", paymentService.getCommissionRate()));
     }
 
-    @Operation(summary = "Update platform commission rate", description = "Updates the global platform default commission percentage (0.0% - 50.0%) for subsequent live mentorship payouts.")
+    @Operation(summary = "Update platform commission rate (0-50%)")
     @PutMapping("/commission")
     public ResponseEntity<ApiResponse<CommissionRateDTO>> updateCommissionRate(@Valid @RequestBody CommissionRateDTO request) {
-        return paymentServices.updateCommissionRate(request);
+        return ResponseEntity.ok(ApiResponse.success("Commission rate updated", paymentService.updateCommissionRate(request)));
     }
 
-    @Operation(summary = "Get mentor custom commission", description = "Retrieves custom commission percentage for a specific mentor, along with platform default rate.")
+    @Operation(summary = "Get mentor commission")
     @GetMapping("/mentor/{mentorUserId}/commission")
     public ResponseEntity<ApiResponse<MentorCommissionDTO>> getMentorCommission(
-            @Parameter(description = "Mentor User ID (numeric or hashed)") @PathVariable String mentorUserId) {
-        return paymentServices.getMentorCommission(mentorUserId);
+            @Parameter(description = "Mentor user id (encrypted or numeric) or email") @PathVariable String mentorUserId) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor commission retrieved", paymentService.getMentorCommission(mentorUserId)));
     }
 
-    @Operation(summary = "Update mentor custom commission", description = "Sets or updates a mentor's custom commission percentage (0.0% - 100.0%). Pass null or omit to revert to platform default.")
+    @Operation(summary = "Set or clear mentor custom commission (0-50%, null = platform default)")
     @PutMapping("/mentor/{mentorUserId}/commission")
     public ResponseEntity<ApiResponse<MentorCommissionDTO>> updateMentorCommission(
-            @Parameter(description = "Mentor User ID (numeric or hashed)") @PathVariable String mentorUserId,
+            @PathVariable String mentorUserId,
             @Valid @RequestBody UpdateMentorCommissionRequestDTO request) {
-        return paymentServices.updateMentorCommission(mentorUserId, request);
+        return ResponseEntity.ok(ApiResponse.success("Mentor commission updated", paymentService.updateMentorCommission(mentorUserId, request)));
     }
 
-    @Operation(summary = "Trigger batch disbursement of eligible escrow payouts",
-            description = "Disburses funds to mentors for all sessions completed >= 3 days ago without any active learner dispute.")
-    @PostMapping("/payouts/process-eligible")
-    public ResponseEntity<ApiResponse<PayoutBatchResultDTO>> processEligiblePayouts() {
-        return paymentServices.processEligiblePayouts();
+    @Operation(summary = "Payouts ready for release",
+            description = "Completed sessions whose hold period has ended, payment captured, and no open dispute. Nothing is paid automatically.")
+    @GetMapping("/payouts/eligible")
+    public ResponseEntity<ApiResponse<List<AdminPaymentItemDTO>>> listEligiblePayouts(
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.page("Payouts ready for admin verification and release",
+                paymentService.listEligiblePayouts(pageNo, noOfRecords)));
     }
 
-    @Operation(summary = "Manually disburse a specific mentor payout",
-            description = "Admin manually releases escrow payment to mentor (dispute-free payments only).")
+    @Operation(summary = "Verify a payment at Razorpay before paying the mentor",
+            description = "Read-only. Compares the live Razorpay payment (status, amount, refunds) with our record and lists every blocker.")
+    @GetMapping("/payouts/{paymentId}/verify")
+    public ResponseEntity<ApiResponse<GatewayVerificationDTO>> verifyPayout(@PathVariable Long paymentId) {
+        return ResponseEntity.ok(ApiResponse.success("Gateway verification completed", paymentService.verifyForPayout(paymentId)));
+    }
+
+    @Operation(summary = "Record a mentor payout",
+            description = "After transferring the money, the admin records the bank UTR / UPI / RazorpayX reference. Re-verifies with Razorpay under a row lock; references must be unique.")
     @PostMapping("/payouts/{paymentId}/disburse")
-    public ResponseEntity<ApiResponse<MentorPaymentItemDTO>> disburseSinglePayout(@PathVariable Long paymentId) {
-        return paymentServices.disburseSinglePayout(paymentId);
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> disbursePayout(
+            @PathVariable Long paymentId,
+            @Valid @RequestBody PayoutDisbursementRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Payout recorded", paymentService.disbursePayout(paymentId, request)));
     }
 
-    @Operation(summary = "Get all disputed session payments",
-            description = "Retrieves paginated list of sessions where learner raised a dispute or complaint.")
+    @Operation(summary = "Refund a payment to the learner through Razorpay")
+    @PostMapping("/transactions/{paymentId}/refund")
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> refund(
+            @PathVariable Long paymentId,
+            @Valid @RequestBody RefundRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Refund submitted to Razorpay", paymentService.refundPayment(paymentId, request)));
+    }
+
+    @Operation(summary = "List disputed session payments")
     @GetMapping("/disputes")
     public ResponseEntity<ApiResponse<List<DisputedPaymentItemDTO>>> getDisputedPayments(
             @RequestParam(defaultValue = "1") int pageNo,
             @RequestParam(defaultValue = "20") int noOfRecords) {
-        return paymentServices.getDisputedPayments(pageNo, noOfRecords);
+        return ResponseEntity.ok(ApiResponse.page("Disputed payments retrieved", paymentService.listDisputes(pageNo, noOfRecords)));
     }
 
-    @Operation(summary = "Resolve a session dispute",
-            description = "Admin resolves learner dispute with decision: RELEASE_TO_MENTOR or REFUND_TO_LEARNER.")
+    @Operation(summary = "Resolve a payment dispute",
+            description = "RELEASE_TO_MENTOR returns the payment to payout hold (released later via /disburse). REFUND_TO_LEARNER issues a Razorpay refund.")
     @PostMapping("/disputes/{paymentId}/resolve")
-    public ResponseEntity<ApiResponse<String>> resolveDispute(
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> resolveDispute(
             @PathVariable Long paymentId,
             @Valid @RequestBody DisputeResolutionRequestDTO request) {
-        return paymentServices.resolveDispute(paymentId, request);
+        return ResponseEntity.ok(ApiResponse.success("Dispute resolved", paymentService.resolveDispute(paymentId, request)));
     }
 }
