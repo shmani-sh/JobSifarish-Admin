@@ -11,6 +11,7 @@ import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -40,6 +41,8 @@ class AdminSecurityIntegrationTest {
     @Autowired UserDAO userDAO;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired ObjectMapper objectMapper;
+    @Value("${jwt.secret}") String jwtSecret;
+    @Value("${server.port:}") String serverPort;
 
     @BeforeEach
     void seedStaff() {
@@ -66,6 +69,11 @@ class AdminSecurityIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode json = objectMapper.readTree(body);
         return json.path("data").path("authorizationToken").asText();
+    }
+
+    @Test
+    void defaultPortIs8080() {
+        assertThat(serverPort).isEqualTo("8080");
     }
 
     @Test
@@ -119,10 +127,25 @@ class AdminSecurityIntegrationTest {
                 .setSubject("admin@test.local")
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + 60_000))
-                .signWith(Keys.hmacShaKeyFor("jobSifarish_jwt_secure_secret_key_2026_modernized_for_java21_spring_boot_3_encryption_standard!"
+                .signWith(Keys.hmacShaKeyFor(jwtSecret
                         .getBytes(StandardCharsets.UTF_8)), SignatureAlgorithm.HS512)
                 .compact();
         mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + userAppToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokensSignedWithForeignSecretAreRejected() throws Exception {
+        String foreignSecret = "independent_user_app_jwt_secret_key_different_from_admin_secret_64_bytes!";
+        String forgedAdminToken = Jwts.builder()
+                .setSubject("admin@test.local")
+                .setAudience("jobsifarish-admin")
+                .claim("scope", "admin")
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(foreignSecret.getBytes(StandardCharsets.UTF_8)), SignatureAlgorithm.HS512)
+                .compact();
+        mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + forgedAdminToken))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -1,4 +1,4 @@
-﻿target/
+target/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
@@ -33,4 +33,5 @@ out/
 *.env
 *.env.*
 !.env.example
+!.env.production.example
 application-local.properties

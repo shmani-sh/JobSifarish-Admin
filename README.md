@@ -1,9 +1,9 @@
-﻿# 🛡️ JobSifarish-Admin — Dedicated Governance & Moderation Microservice
+# 🛡️ JobSifarish-Admin — Dedicated Governance & Moderation Microservice
 
 > **Architecture:** Standalone Spring Boot 3.3.4 (Java 21) Microservice  
-> **Default Port:** 8083  
+> **Default Port:** 8080 (`SERVER_PORT`)  
 > **Database:** Shared PostgreSQL (JobSifarishDev / production)  
-> **API Gateway:** Nginx Reverse Proxy routing /api/admin/** -> Port 8083
+> **API Gateway:** Nginx Reverse Proxy routing `/api/admin/**` -> Port 8080
 
 ---
 
@@ -15,42 +15,42 @@ JobSifarish-Admin is the dedicated administrative, governance, trust & safety, a
 
 ---
 
-## 🚀 Port & Routing Configuration
-- **Core User Application:** Runs on Port 8080 (or 8082)
-- **Admin Microservice:** Runs on Port 8083
-- **Swagger / OpenAPI Documentation:** http://localhost:8083/swagger-ui.html
+## 🚀 Port & Routing Configuration (Serial Port Plan)
+- **Admin Microservice (`JobSifarish-Admin`):** Runs on Port `8080` (configurable via `SERVER_PORT`)
+- **Core User Application (`JobSifarish` REST + WebSocket `/jobsifarish/ws`):** Runs on Port `8081` (configurable via `SERVER_PORT`)
+- **Future Extracted Services:** `8082` (Job), `8083` (Message + WS), `8084` (Payment)
+- **Swagger / OpenAPI Documentation:** http://localhost:8080/swagger-ui.html
 
 ---
 
 ## 🛠️ Build & Run Commands
 
 ### 1. Build Executable JAR
-`ash
+```bash
 mvn clean package -DskipTests
-`
-*Produces 	arget/jobsifarish-admin.jar.*
+```
+*Produces `target/jobsifarish-admin.jar`.*
 
 ### 2. Run Locally
-`ash
+```bash
 java -jar target/jobsifarish-admin.jar
-`
+```
 
 ---
 
 ## 🌐 Nginx Traffic Routing (API Gateway Integration)
-To route admin traffic on your production Linux server, add this block to /etc/nginx/sites-available/jobsifarish:
+To route traffic on your production Linux server, configure `/etc/nginx/sites-available/jobsifarish`:
 
-`
-ginx
-# Route all admin requests to the dedicated Admin Microservice
+```nginx
+# Route all admin requests to the dedicated Admin Microservice (Port 8080)
 location /api/admin/ {
-    proxy_pass http://127.0.0.1:8083;
-    proxy_set_header Host System.Management.Automation.Internal.Host.InternalHost;
-    proxy_set_header X-Real-IP ;
-    proxy_set_header X-Forwarded-For ;
-    proxy_set_header X-Forwarded-Proto ;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
 }
-`
+```
 
 ---
 
@@ -64,7 +64,7 @@ location /api/admin/ {
 
 ## 🔐 Security model (v2)
 - Only `POST /api/admin/auth/login` and `POST /api/admin/auth/refresh` are public. Everything else needs an **admin-scoped** JWT
-  (tokens issued by the user application are rejected here, even though they use the same signing key).
+  (tokens issued by the user application are rejected by both independent signing keys and audience/scope claims).
 - Roles: **ADMIN** = everything. **MODERATOR** = users (view/block regular users), mentor verification (approve/reject),
   reports, job reports, jobs, sessions (view), dispute queue, dashboard without money figures.
   Payments, refunds, payouts, commission, session cancel/complete, role edits, delete/restore, staff creation,
@@ -87,11 +87,23 @@ Use a **lower-case** email (login normalises to lower case). Check the column li
 ## ⚙️ Server environment variables (new)
 | Variable | Purpose | Default |
 |---|---|---|
+| `SERVER_PORT` | HTTP listen port for Admin microservice | `8080` |
+| `ADMIN_JWT_SECRET` | Required HS512 signing secret (>= 64 bytes; generate via `openssl rand -hex 64`) | dev-only fallback (dev profile) |
 | `ADMIN_CORS_ALLOWED_ORIGINS` | Admin web panel origin(s), comma separated | localhost dev ports |
 | `ADMIN_TRUSTED_PROXIES` | Reverse proxies allowed to set `X-Real-IP` / `X-Forwarded-For` | `127.0.0.1,::1` |
 | `SWAGGER_ENABLED` | Set `false` in production | `true` |
 | `ADMIN_DDL_AUTO` | Hibernate schema mode (`validate` recommended; `none` to skip the check) | `validate` |
 
+### Layered Systemd Environment Setup (Recommended)
+Common infrastructure (`SPRING_PROFILES_ACTIVE`, PostgreSQL, Redis, SMTP, AWS S3) lives once in `/etc/jobsifarish-shared.env`, while service-specific values (`SERVER_PORT`, `ADMIN_JWT_SECRET`, CORS, Swagger, Razorpay) live in `/etc/jobsifarish-admin.env`:
+
+```ini
+# /etc/systemd/system/jobsifarish-admin.service
+[Service]
+EnvironmentFile=/etc/jobsifarish-shared.env
+EnvironmentFile=/etc/jobsifarish-admin.env
+ExecStart=/usr/bin/java -jar /var/www/jobsifarish/admin/jobsifarish-admin.jar
+```
 Schema changes owned by this service are applied by Flyway from `src/main/resources/db/migration`
 (history table `admin_flyway_schema_history`). Hibernate no longer alters the shared database.
 

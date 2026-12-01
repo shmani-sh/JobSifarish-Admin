@@ -4,9 +4,12 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
@@ -16,8 +19,7 @@ import java.util.Map;
 @Component
 public class JwtUtils {
 
-	// 512-bit secure key string for HS512 (injected from the server environment in production builds)
-	private final String secret = "jobSifarish_jwt_secure_secret_key_2026_modernized_for_java21_spring_boot_3_encryption_standard!";
+	public static final int MIN_SECRET_BYTES = 64;
 
 	/** Audience claim carried only by tokens issued by this admin service. */
 	public static final String ADMIN_AUDIENCE = "jobsifarish-admin";
@@ -27,8 +29,42 @@ public class JwtUtils {
 	// 30 Minutes Access Token Validity (30 * 60 * 1000 ms)
 	public static final long ACCESS_TOKEN_VALIDITY_MS = 30L * 60L * 1000L;
 
+	private String secret;
+	private SecretKey signingKey;
+
+	public JwtUtils() {
+	}
+
+	public JwtUtils(String secret) {
+		setSecret(secret);
+	}
+
+	@Value("${jwt.secret:}")
+	public void setSecret(String secret) {
+		this.secret = (secret == null) ? "" : secret.trim();
+		if (this.secret.isEmpty()) {
+			this.signingKey = null;
+			return;
+		}
+		byte[] keyBytes = this.secret.getBytes(StandardCharsets.UTF_8);
+		if (keyBytes.length < MIN_SECRET_BYTES) {
+			throw new IllegalStateException(
+					"Admin JWT signing secret (jwt.secret / ADMIN_JWT_SECRET) must be at least " + MIN_SECRET_BYTES + " bytes (512 bits) for HS512.");
+		}
+		this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+	}
+
+	@PostConstruct
+	void validateConfiguredSecret() {
+		getSigningKey();
+	}
+
 	private Key getSigningKey() {
-		return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+		if (this.signingKey == null) {
+			throw new IllegalStateException(
+					"Admin JWT signing secret is not configured. Set ADMIN_JWT_SECRET environment variable (minimum 64 bytes).");
+		}
+		return this.signingKey;
 	}
 
 	/** Parses and verifies signature + expiry. Throws a JwtException subclass when invalid or expired. */
@@ -42,7 +78,7 @@ public class JwtUtils {
 
 	/**
 	 * True only for tokens minted by {@link #generateAdminToken}. Tokens issued by the
-	 * user-facing application (same signing key) do not carry this audience/scope and are rejected here.
+	 * user-facing application are rejected both by independent signing secret and by audience/scope.
 	 */
 	public boolean isAdminToken(Claims claims) {
 		return ADMIN_AUDIENCE.equals(claims.getAudience()) && ADMIN_SCOPE.equals(claims.get(CLAIM_SCOPE, String.class));

@@ -1,0 +1,71 @@
+name: Deploy JobSifarish-Admin to Production
+
+on:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: production-deploy-admin
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Test, Build & Deploy Admin JAR to Server
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Master Code
+        uses: actions/checkout@v4
+
+      - name: 2. Set Up JDK 21 (Eclipse Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: 3. Run Tests & Build Executable JAR (jobsifarish-admin.jar)
+        run: mvn clean package -B
+
+      - name: 4. Verify JAR Generated
+        run: |
+          ls -lh target/jobsifarish-admin.jar
+          test -f target/jobsifarish-admin.jar || (echo "Error: target/jobsifarish-admin.jar not found!" && exit 1)
+
+      - name: 5. Deploy jobsifarish-admin.jar to Remote Server & Restart Service
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SSH_PASS: ${{ secrets.SERVER_PASSWORD }}
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          PORT: ${{ secrets.SERVER_PORT || 22 }}
+        run: |
+          set -e
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          if [ -n "$SSH_KEY" ] && echo "$SSH_KEY" | grep -q "BEGIN"; then
+            echo "==> Authenticating via SSH Private Key..."
+            printf "%s\n" "$SSH_KEY" > ~/.ssh/deploy_key
+            chmod 600 ~/.ssh/deploy_key
+            SSH_CMD="ssh -i ~/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=no"
+            SCP_CMD="scp -i ~/.ssh/deploy_key -P $PORT -o StrictHostKeyChecking=no"
+          elif [ -n "$SSH_PASS" ]; then
+            echo "==> Authenticating via Password (sshpass)..."
+            sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+            SSH_CMD="sshpass -p $SSH_PASS ssh -p $PORT -o StrictHostKeyChecking=no"
+            SCP_CMD="sshpass -p $SSH_PASS scp -P $PORT -o StrictHostKeyChecking=no"
+          else
+            echo "::error::Authentication failed! Neither a valid SERVER_SSH_KEY (must contain '-----BEGIN ...') nor SERVER_PASSWORD was found in GitHub Secrets."
+            exit 1
+          fi
+
+          echo "==> Ensuring target directory exists on server..."
+          $SSH_CMD $USER@$HOST "mkdir -p /var/www/jobsifarish/admin"
+
+          echo "==> Copying jobsifarish-admin.jar to $USER@$HOST:/var/www/jobsifarish/admin/jobsifarish-admin.jar..."
+          $SCP_CMD target/jobsifarish-admin.jar $USER@$HOST:/var/www/jobsifarish/admin/jobsifarish-admin.jar
+
+          echo "==> Restarting jobsifarish-admin systemd service..."
+          $SSH_CMD $USER@$HOST "sudo systemctl restart jobsifarish-admin && sleep 3 && sudo systemctl is-active --quiet jobsifarish-admin && echo '✅ JobSifarish-Admin service is ACTIVE and running on server!' || (echo '❌ Service failed to start' && sudo journalctl -u jobsifarish-admin -n 30 --no-pager && exit 1)"
