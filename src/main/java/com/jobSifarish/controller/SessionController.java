@@ -25,7 +25,7 @@ public class SessionController {
     private final SessionAdminService sessionService;
 
     @Operation(summary = "List all platform sessions",
-            description = "Status filter: ALL, DISPUTED, REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED. Unknown values return 400.")
+            description = "Status filter: ALL, DISPUTED, REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED, EXPIRED. Unknown values return 400.")
     @GetMapping
     @IsStaff
     public ResponseEntity<ApiResponse<List<PlatformSessionSummaryDTO>>> getSessions(

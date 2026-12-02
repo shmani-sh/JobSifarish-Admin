@@ -15,7 +15,7 @@ public class PlatformSessionSummaryDTO {
 
     private String sessionId;
     private String topic;
-    @Schema(description = "REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED")
+    @Schema(description = "REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED, EXPIRED")
     private String status;
     private Long scheduledStartTime;
     private Long scheduledEndTime;

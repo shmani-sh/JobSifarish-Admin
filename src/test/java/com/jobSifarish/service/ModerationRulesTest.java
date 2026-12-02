@@ -171,6 +171,15 @@ class ModerationRulesTest {
         }
 
         @Test
+        void expiredSessionCannotBeCancelledOrCompleted() {
+            session(SessionStatus.EXPIRED);
+            assertThatThrownBy(() -> service.updateSessionStatus("3", new SessionStatusUpdateDTO("CANCELLED", "x")))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("Only open sessions");
+            assertThatThrownBy(() -> service.updateSessionStatus("3", new SessionStatusUpdateDTO("COMPLETED", "x")))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("Only CONFIRMED");
+        }
+
+        @Test
         void cancellingAPaidSessionRefundsIt() {
             LiveSessionDO s = session(SessionStatus.CONFIRMED);
             when(paymentAdminService.refundForCancelledSession(any(), any())).thenReturn(true);

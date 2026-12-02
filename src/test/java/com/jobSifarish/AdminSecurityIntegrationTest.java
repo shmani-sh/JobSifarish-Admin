@@ -191,6 +191,7 @@ class AdminSecurityIntegrationTest {
                 {"/api/admin/platform-users", "status=DELETED"},
                 {"/api/admin/sessions", "query=career&status=CONFIRMED"},
                 {"/api/admin/sessions", "status=DISPUTED"},
+                {"/api/admin/sessions", "status=EXPIRED"},
                 {"/api/admin/jobs", "query=dev&status=ACTIVE&location=pune&company=acme"},
                 {"/api/admin/job-reports", "status=ACTIVE&query=spam"},
                 {"/api/admin/reports", "query=abuse&status=ACTIVE&reportType=SPAM"},

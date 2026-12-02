@@ -10,7 +10,8 @@ public enum SessionStatus {
     CONFIRMED,
     RESCHEDULE_REQUESTED,
     COMPLETED,
-    CANCELLED;
+    CANCELLED,
+    EXPIRED;
 
     @JsonValue
     public String getValue() {
@@ -19,7 +20,7 @@ public enum SessionStatus {
 
     /**
      * Case-insensitive parser supporting status names and common action verbs
-     * (e.g. "ACCEPT" -> ACCEPTED, "REJECT" -> REJECTED, "CANCEL" -> CANCELLED, "COMPLETE" -> COMPLETED).
+     * (e.g. "ACCEPT" -> ACCEPTED, "REJECT" -> REJECTED, "CANCEL" -> CANCELLED, "COMPLETE" -> COMPLETED, "EXPIRE" -> EXPIRED).
      */
     @JsonCreator
     public static SessionStatus fromString(String statusStr) {
@@ -43,9 +44,10 @@ public enum SessionStatus {
             case "COMPLETE" -> COMPLETED;
             case "CONFIRM" -> CONFIRMED;
             case "REQUEST" -> REQUESTED;
+            case "EXPIRE" -> EXPIRED;
             case "RESCHEDULE", "RESCHEDULE_REQUEST" -> RESCHEDULE_REQUESTED;
             default -> throw new IllegalArgumentException(
-                    "Invalid session status: '" + statusStr + "'. Allowed values: REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED"
+                    "Invalid session status: '" + statusStr + "'. Allowed values: REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED, EXPIRED"
             );
         };
     }
