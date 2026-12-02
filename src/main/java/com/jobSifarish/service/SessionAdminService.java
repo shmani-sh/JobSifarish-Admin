@@ -145,9 +145,11 @@ public class SessionAdminService {
     }
 
     private void cancel(LiveSessionDO session, String reason) {
+        long now = System.currentTimeMillis();
         session.setStatus(SessionStatus.CANCELLED);
         session.setCancellationReason(truncate("[Admin] " + reason, 500));
-        session.setUpdatedAt(System.currentTimeMillis());
+        session.setCancelledAt(now);
+        session.setUpdatedAt(now);
     }
 
     private void assertPaymentAllowsCancellation(LiveSessionDO session) {
@@ -195,15 +197,25 @@ public class SessionAdminService {
                 .status(s.getStatus() != null ? s.getStatus().name() : null)
                 .scheduledStartTime(s.getScheduledStartTime())
                 .scheduledEndTime(s.getScheduledEndTime())
+                .originalScheduledStartTime(s.getOriginalScheduledStartTime())
+                .rescheduleCount(s.getRescheduleCount())
                 .durationMinutes(s.getDurationMinutes())
                 .meetingUrl(s.getMeetingUrl())
                 .amount(p != null ? p.getPaymentAmount() : s.getTotalAmount())
+                .sessionBaseAmount(p != null ? p.getSessionBaseAmount() : s.getTotalAmount())
+                .learnerGatewayCharge(p != null ? p.getLearnerGatewayCharge() : null)
+                .paymentGateway(p != null ? p.getPaymentGateway() : null)
                 .paymentStatus(p != null ? p.getPaymentStatus() : null)
                 .paymentId(p != null ? p.getPaymentId() : null)
                 .escrowStatus(p != null ? p.getEscrowStatus().name() : null)
                 .disputeStatus(dispute.name())
                 .disputed(dispute == DisputeStatus.RAISED || (p != null && p.getEscrowStatus() == EscrowStatus.DISPUTED_ON_HOLD))
                 .cancellationReason(s.getCancellationReason())
+                .cancelledByUserId(s.getCancelledByUserId())
+                .cancelledAt(s.getCancelledAt())
+                .effectiveCancelPenaltyPct(s.getEffectiveCancelPenaltyPct())
+                .mentorJoinedAt(s.getMentorJoinedAt())
+                .learnerJoinedAt(s.getLearnerJoinedAt())
                 .mentorUserId(s.getProvider() != null ? HashIdUtil.encode(s.getProvider().getUserId()) : null)
                 .mentorName(s.getProvider() != null ? s.getProvider().getFullName() : null)
                 .mentorEmail(s.getProvider() != null ? s.getProvider().getEmailAddress() : null)

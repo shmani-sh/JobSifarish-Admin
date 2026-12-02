@@ -33,14 +33,17 @@ public interface PaymentDAO extends JpaRepository<PaymentDO, Long>, JpaSpecifica
 	Page<PaymentDO> findAll(org.springframework.data.jpa.domain.Specification<PaymentDO> spec, Pageable pageable);
 
 	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
-	@Query(value = "select p from PaymentDO p where p.paymentReceivingStatus = 'SESSION_COMPLETED_PAYMENT_PROCESSING' " +
+	@Query(value = "select p from PaymentDO p where p.paymentReceivingStatus in ('SESSION_COMPLETED_PAYMENT_PROCESSING', 'CANCEL_COMPENSATION_PROCESSING', 'PAYOUT_FAILED', 'PAYOUT_REVERSED') " +
 			"and (p.disputeStatus is null or p.disputeStatus in ('NONE', 'RESOLVED')) " +
 			"and p.expectedPayoutDate is not null and p.expectedPayoutDate <= :now " +
-			"and upper(p.paymentStatus) in :captured order by p.expectedPayoutDate asc",
-			countQuery = "select count(p) from PaymentDO p where p.paymentReceivingStatus = 'SESSION_COMPLETED_PAYMENT_PROCESSING' " +
+			"and upper(p.paymentStatus) in :captured " +
+			"and (p.paymentReceivedUserDO is null or not exists (select 1 from ReportUserDO r where r.reportedToUserDO = p.paymentReceivedUserDO and upper(r.status) in ('ACTIVE', 'OPEN', 'UNDER_REVIEW'))) " +
+			"order by p.expectedPayoutDate asc",
+			countQuery = "select count(p) from PaymentDO p where p.paymentReceivingStatus in ('SESSION_COMPLETED_PAYMENT_PROCESSING', 'CANCEL_COMPENSATION_PROCESSING', 'PAYOUT_FAILED', 'PAYOUT_REVERSED') " +
 					"and (p.disputeStatus is null or p.disputeStatus in ('NONE', 'RESOLVED')) " +
 					"and p.expectedPayoutDate is not null and p.expectedPayoutDate <= :now " +
-					"and upper(p.paymentStatus) in :captured")
+					"and upper(p.paymentStatus) in :captured " +
+					"and (p.paymentReceivedUserDO is null or not exists (select 1 from ReportUserDO r where r.reportedToUserDO = p.paymentReceivedUserDO and upper(r.status) in ('ACTIVE', 'OPEN', 'UNDER_REVIEW')))")
 	Page<PaymentDO> findEligiblePayouts(@Param("now") Long now, @Param("captured") Collection<String> captured, Pageable pageable);
 
 	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
@@ -58,9 +61,10 @@ public interface PaymentDAO extends JpaRepository<PaymentDO, Long>, JpaSpecifica
 	@Query("select p.paymentReceivingStatus as receivingStatus, upper(p.paymentStatus) as paymentStatus, count(p) as total, " +
 			"coalesce(sum(p.paymentAmount), 0) as gross, " +
 			"coalesce(sum(case when p.platformCommissionAmount > 0 then p.platformCommissionAmount " +
-			"  else p.paymentAmount * coalesce(p.platformCommissionPercentage, 10.0) / 100.0 end), 0) as commission, " +
+			"  else (case when p.sessionBaseAmount > 0 then p.sessionBaseAmount else p.paymentAmount end) * coalesce(p.platformCommissionPercentage, 10.0) / 100.0 end), 0) as commission, " +
 			"coalesce(sum(case when p.netPayoutAmount > 0 then p.netPayoutAmount " +
-			"  else p.paymentAmount - p.paymentAmount * coalesce(p.platformCommissionPercentage, 10.0) / 100.0 end), 0) as net " +
+			"  else (case when p.sessionBaseAmount > 0 then p.sessionBaseAmount else p.paymentAmount end) * (1.0 - coalesce(p.platformCommissionPercentage, 10.0) / 100.0) end), 0) as net, " +
+			"coalesce(sum(coalesce(p.learnerGatewayCharge, 0)), 0) as gatewayCharges " +
 			"from PaymentDO p group by p.paymentReceivingStatus, upper(p.paymentStatus)")
 	List<PaymentStatusTotals> aggregateByStatus();
 

@@ -56,6 +56,23 @@ public class PaymentDO {
     @Column(columnDefinition = "varchar(255) default 'HELD_IN_ESCROW'")
     private String paymentReceivingStatus = EscrowStatus.HELD_IN_ESCROW.dbValue();
 
+    // --- ITEMIZED CHECKOUT & MULTI-GATEWAY BREAKDOWN (v2.1.0) ---
+
+    @Column(name = "session_base_amount")
+    private Double sessionBaseAmount;
+
+    @Column(name = "learner_gateway_charge")
+    private Double learnerGatewayCharge = 0.0;
+
+    @Column(name = "gateway_fee_percentage")
+    private Double gatewayFeePercentage = 2.36;
+
+    @Column(name = "mentor_gateway_charge_deduction")
+    private Double mentorGatewayChargeDeduction = 0.0;
+
+    @Column(name = "payment_gateway", length = 30)
+    private String paymentGateway = "RAZORPAY";
+
     // --- ESCROW & COMMISSION ---
 
     @Column(name = "platform_commission_percentage")
@@ -75,6 +92,15 @@ public class PaymentDO {
 
     @Column(name = "payout_transaction_id", length = 100)
     private String payoutTransactionId; // real bank UTR / UPI / RazorpayX reference entered by the approving admin
+
+    @Column(name = "payout_attempt_count")
+    private Integer payoutAttemptCount = 0;
+
+    @Column(name = "payout_failure_reason", length = 500)
+    private String payoutFailureReason;
+
+    @Column(name = "payout_idempotency_key", length = 100)
+    private String payoutIdempotencyKey;
 
     @Column(name = "payout_method", length = 30)
     private String payoutMethod;
@@ -104,6 +130,27 @@ public class PaymentDO {
 
     @Column(name = "refunded_at")
     private Long refundedAt;
+
+    @Column(name = "refund_status", length = 30)
+    private String refundStatus = "NONE";
+
+    @Column(name = "refund_reason", length = 500)
+    private String refundReason;
+
+    @Column(name = "refund_initiated_at")
+    private Long refundInitiatedAt;
+
+    @Column(name = "refund_completed_at")
+    private Long refundCompletedAt;
+
+    @Column(name = "platform_cancellation_fee")
+    private Double platformCancellationFee = 0.0;
+
+    @Column(name = "mentor_compensation_amount")
+    private Double mentorCompensationAmount = 0.0;
+
+    @Column(name = "cancelled_by_role", length = 30)
+    private String cancelledByRole;
 
     public EscrowStatus getEscrowStatus() {
         return EscrowStatus.fromDb(paymentReceivingStatus);

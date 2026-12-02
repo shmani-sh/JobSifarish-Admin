@@ -41,7 +41,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("JobSifarish Admin API")
-                        .version("2.0.0")
+                        .version("2.1.0")
                         .description("Administration, moderation and financial operations API for JobSifarish.")
                         .contact(new Contact().name("JobSifarish Team").email("service@jobsifarish.com"))
                         .license(new License().name("Proprietary").url("https://jobsifarish.com")))

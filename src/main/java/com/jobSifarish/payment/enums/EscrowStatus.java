@@ -18,8 +18,15 @@ import java.util.Locale;
  */
 public enum EscrowStatus {
 
+    PENDING("PENDING"),
+    FAILED("FAILED"),
+    EXPIRED("EXPIRED"),
     HELD_IN_ESCROW("HELD_IN_ESCROW"),
     PAYOUT_HOLD("SESSION_COMPLETED_PAYMENT_PROCESSING"),
+    CANCEL_COMPENSATION_PROCESSING("CANCEL_COMPENSATION_PROCESSING"),
+    PAYOUT_INITIATED("PAYOUT_INITIATED"),
+    PAYOUT_FAILED("PAYOUT_FAILED"),
+    PAYOUT_REVERSED("PAYOUT_REVERSED"),
     DISPUTED_ON_HOLD("DISPUTED_ON_HOLD"),
     REFUND_PENDING("REFUND_PENDING"),
     REFUND_FAILED("REFUND_FAILED"),
@@ -52,13 +59,21 @@ public enum EscrowStatus {
             case "PAYMENT_RECEIVED", "COMPLETED", "PAID_OUT" -> DISBURSED;
             case "REFUNDED" -> REFUNDED;
             case "PROCESSING", "PAYOUT_HOLD" -> PAYOUT_HOLD;
+            case "REFUND_INITIATED" -> REFUND_PENDING;
             default -> UNKNOWN;
         };
     }
 
     /** Money still sits with the platform and may be refunded to the learner. */
     public boolean isRefundable() {
-        return this == HELD_IN_ESCROW || this == PAYOUT_HOLD || this == DISPUTED_ON_HOLD || this == REFUND_FAILED;
+        return this == HELD_IN_ESCROW || this == PAYOUT_HOLD || this == DISPUTED_ON_HOLD
+                || this == REFUND_FAILED || this == PAYOUT_FAILED || this == PAYOUT_REVERSED;
+    }
+
+    /** States eligible to enter payout verification & disbursement. */
+    public boolean isPayoutEligible() {
+        return this == PAYOUT_HOLD || this == CANCEL_COMPENSATION_PROCESSING
+                || this == PAYOUT_FAILED || this == PAYOUT_REVERSED;
     }
 
     /** No further money movement is possible. */

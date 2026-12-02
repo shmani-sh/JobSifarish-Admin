@@ -102,6 +102,15 @@ class AdminSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/payment/overview").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/payment/settings").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/payment/dues").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/platform-users/1/clear-cooldown").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"remarks\":\"mod attempt\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/platform-users/1/strikes").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
         mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
     }
@@ -114,6 +123,14 @@ class AdminSecurityIntegrationTest {
         mvc.perform(get("/api/admin/disputes").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/admin/audit-logs").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/payment/settings").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/admin/payment/settings").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"escrowHoldHours\":72,\"gatewayFeePercentage\":2.36}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/payment/dues").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -179,6 +196,10 @@ class AdminSecurityIntegrationTest {
                 {"/api/admin/reports", "query=abuse&status=ACTIVE&reportType=SPAM"},
                 {"/api/admin/mentor/verifications", "query=rahul&status=PENDING"},
                 {"/api/admin/payment/transactions", "escrowStatus=HELD_IN_ESCROW&disputeStatus=RAISED&query=order_1"},
+                {"/api/admin/payment/transactions", "escrowStatus=CANCEL_COMPENSATION_PROCESSING"},
+                {"/api/admin/payment/transactions", "escrowStatus=PAYOUT_FAILED"},
+                {"/api/admin/payment/settings", ""},
+                {"/api/admin/payment/dues", ""},
                 {"/api/admin/payment/payouts/eligible", ""},
                 {"/api/admin/payment/disputes", ""},
                 {"/api/admin/disputes", "type=ALL&status=ALL"},

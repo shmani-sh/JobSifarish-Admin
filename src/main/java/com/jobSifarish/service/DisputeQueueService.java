@@ -110,7 +110,7 @@ public class DisputeQueueService {
                 .againstName(against != null ? against.getFullName() : null)
                 .againstEmail(against != null ? against.getEmailAddress() : null)
                 .reason(r.getReportComment())
-                .queueStatus("ACTIVE".equalsIgnoreCase(r.getStatus()) ? "OPEN" : "CLOSED")
+                .queueStatus(r.getStatus() != null && UserReportSpecifications.OPEN_STATUSES.contains(r.getStatus().toUpperCase(Locale.ROOT)) ? "OPEN" : "CLOSED")
                 .sourceStatus(r.getStatus())
                 .raisedAt(r.getReportTime())
                 .detailEndpoint("/api/admin/reports/" + id)

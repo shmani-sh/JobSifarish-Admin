@@ -71,4 +71,10 @@ public class PlatformMetricsDTO {
 
     @Schema(description = "Open items in the dispute queue per source")
     private DisputeCountsDTO openDisputes;
+
+    @Schema(description = "Total pending mentor dues owed to platform (admin only)")
+    private Double totalMentorPendingDues;
+
+    @Schema(description = "Number of mentors with outstanding pending dues (admin only)")
+    private Long mentorsWithPendingDues;
 }

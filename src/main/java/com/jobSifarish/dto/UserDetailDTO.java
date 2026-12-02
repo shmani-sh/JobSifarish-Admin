@@ -156,6 +156,15 @@ public class UserDetailDTO {
     @Builder.Default
     private List<ReportDetailsDTO> reports = Collections.emptyList();
 
+    @Schema(description = "Booking cooldown expiry timestamp in epoch milliseconds if active")
+    private Long bookingCooldownUntil;
+
+    @Schema(description = "Whether user currently has an active booking cooldown")
+    private Boolean cooldownActive;
+
+    @Schema(description = "Outstanding mentor penalty / gateway dues in INR")
+    private Double pendingDuesAmount;
+
     @Schema(description = "Account registration timestamp in epoch milliseconds")
     private Long createdAt;
 }

@@ -19,9 +19,14 @@ public class PlatformSessionSummaryDTO {
     private String status;
     private Long scheduledStartTime;
     private Long scheduledEndTime;
+    private Long originalScheduledStartTime;
+    private Integer rescheduleCount;
     private int durationMinutes;
     private String meetingUrl;
     private Double amount;
+    private Double sessionBaseAmount;
+    private Double learnerGatewayCharge;
+    private String paymentGateway;
     private String paymentStatus;
     private Long paymentId;
     @Schema(description = "Escrow state of the session payment (HELD_IN_ESCROW, PAYOUT_HOLD, DISPUTED_ON_HOLD, REFUNDED, DISBURSED...)")
@@ -30,6 +35,11 @@ public class PlatformSessionSummaryDTO {
     private String disputeStatus;
     private boolean disputed;
     private String cancellationReason;
+    private Long cancelledByUserId;
+    private Long cancelledAt;
+    private Double effectiveCancelPenaltyPct;
+    private Long mentorJoinedAt;
+    private Long learnerJoinedAt;
 
     // Mentor details
     private String mentorUserId;

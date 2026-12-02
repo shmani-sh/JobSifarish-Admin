@@ -15,4 +15,6 @@ public interface PaymentStatusTotals {
     Number getCommission();
 
     Number getNet();
+
+    Number getGatewayCharges();
 }

@@ -1,5 +1,6 @@
 package com.jobSifarish.controller;
 
+import com.jobSifarish.dto.RemarksRequestDTO;
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.payment.dto.*;
 import com.jobSifarish.payment.service.PaymentAdminService;
@@ -23,7 +24,7 @@ import java.util.List;
 @RequestMapping("/api/admin/payment")
 @RequiredArgsConstructor
 @IsFinance
-@Tag(name = "Admin - Payments", description = "Escrow, gateway-verified payouts, Razorpay refunds, disputes and commission")
+@Tag(name = "Admin - Payments", description = "Escrow, multi-gateway verification/payouts (Razorpay & Paytm), refunds, disputes, policy settings, and mentor wallet dues")
 public class PaymentController {
 
     private final PaymentAdminService paymentService;
@@ -128,5 +129,72 @@ public class PaymentController {
             @PathVariable Long paymentId,
             @Valid @RequestBody DisputeResolutionRequestDTO request) {
         return ResponseEntity.ok(ApiResponse.success("Dispute resolved", paymentService.resolveDispute(paymentId, request)));
+    }
+
+    // ---------------------------------------------------------------- v2.1.0 policy, audit, requeue, payout KYC & dues
+
+    @Operation(summary = "Get platform payment & cancellation policy settings")
+    @GetMapping("/settings")
+    public ResponseEntity<ApiResponse<PlatformSettingsDTO>> getPlatformSettings() {
+        return ResponseEntity.ok(ApiResponse.success("Platform settings retrieved", paymentService.getPlatformSettings()));
+    }
+
+    @Operation(summary = "Update platform payment & cancellation policy settings")
+    @PutMapping("/settings")
+    public ResponseEntity<ApiResponse<PlatformSettingsDTO>> updatePlatformSettings(
+            @Valid @RequestBody PlatformSettingsDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Platform settings updated", paymentService.updatePlatformSettings(request)));
+    }
+
+    @Operation(summary = "View chronological payment lifecycle audit logs")
+    @GetMapping("/transactions/{paymentId}/audit-logs")
+    public ResponseEntity<ApiResponse<List<PaymentAuditLogDTO>>> getPaymentAuditLogs(@PathVariable Long paymentId) {
+        return ResponseEntity.ok(ApiResponse.success("Payment audit logs retrieved", paymentService.getPaymentAuditLogs(paymentId)));
+    }
+
+    @Operation(summary = "Reconcile a pending refund immediately with Razorpay or Paytm")
+    @PostMapping("/transactions/{paymentId}/reconcile-refund")
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> reconcileRefund(@PathVariable Long paymentId) {
+        return ResponseEntity.ok(ApiResponse.success("Refund reconciled", paymentService.manualReconcileRefund(paymentId)));
+    }
+
+    @Operation(summary = "Requeue a failed or reversed payout back to PAYOUT_HOLD")
+    @PostMapping("/payouts/{paymentId}/requeue")
+    public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> requeueFailedPayout(
+            @PathVariable Long paymentId,
+            @Valid @RequestBody RemarksRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Payout requeued", paymentService.requeueFailedPayout(paymentId, request.getRemarks())));
+    }
+
+    @Operation(summary = "Inspect mentor's masked payout account & KYC verification status")
+    @GetMapping("/mentor/{mentorUserId}/payout-account")
+    public ResponseEntity<ApiResponse<MentorPayoutAccountAdminDTO>> getMentorPayoutAccount(
+            @Parameter(description = "Mentor user id (encrypted or numeric) or email") @PathVariable String mentorUserId) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor payout account retrieved", paymentService.getMentorPayoutAccount(mentorUserId)));
+    }
+
+    @Operation(summary = "List mentors with outstanding penalty/gateway dues")
+    @GetMapping("/dues")
+    public ResponseEntity<ApiResponse<List<MentorDueItemDTO>>> listMentorsWithPendingDues(
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.page("Mentors with pending dues retrieved", paymentService.listMentorsWithPendingDues(pageNo, noOfRecords)));
+    }
+
+    @Operation(summary = "View mentor wallet dues & ledger history")
+    @GetMapping("/mentor/{mentorUserId}/wallet")
+    public ResponseEntity<ApiResponse<MentorWalletSummaryDTO>> getMentorWallet(
+            @Parameter(description = "Mentor user id (encrypted or numeric) or email") @PathVariable String mentorUserId,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor wallet retrieved", paymentService.getMentorWalletSummary(mentorUserId, pageNo, noOfRecords)));
+    }
+
+    @Operation(summary = "Waive full or partial pending dues for a mentor")
+    @PostMapping("/mentor/{mentorUserId}/waive-dues")
+    public ResponseEntity<ApiResponse<MentorWalletSummaryDTO>> waiveMentorDues(
+            @Parameter(description = "Mentor user id (encrypted or numeric) or email") @PathVariable String mentorUserId,
+            @Valid @RequestBody WaiveDuesRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Mentor dues updated", paymentService.waiveMentorDues(mentorUserId, request)));
     }
 }

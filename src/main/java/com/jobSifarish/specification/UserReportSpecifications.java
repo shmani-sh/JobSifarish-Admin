@@ -12,7 +12,7 @@ import static com.jobSifarish.specification.SpecificationSupport.equalsIgnoreCas
 /** Query building for {@link ReportUserDO} (reports raised against a user). */
 public final class UserReportSpecifications {
 
-    private static final String OPEN_STATUS = "ACTIVE";
+    public static final java.util.List<String> OPEN_STATUSES = java.util.List.of("ACTIVE", "OPEN", "UNDER_REVIEW");
 
     private UserReportSpecifications() {
     }
@@ -49,7 +49,7 @@ public final class UserReportSpecifications {
     public static Specification<ReportUserDO> open(Boolean open) {
         if (open == null) return null;
         return (root, q, cb) -> open
-                ? equalsIgnoreCase(cb, root.get("status"), OPEN_STATUS)
-                : cb.notEqual(cb.upper(root.get("status")), OPEN_STATUS);
+                ? cb.upper(root.get("status")).in(OPEN_STATUSES)
+                : cb.not(cb.upper(root.get("status")).in(OPEN_STATUSES));
     }
 }

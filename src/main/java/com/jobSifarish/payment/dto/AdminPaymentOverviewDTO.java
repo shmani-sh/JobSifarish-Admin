@@ -58,5 +58,15 @@ public class AdminPaymentOverviewDTO {
     @Schema(description = "Commission expected on money still held (escrow / hold / dispute)")
     private Double totalPlatformCommissionPending;
     private Double totalNetDisbursed;
+
+    @Schema(description = "Non-refundable learner gateway charges collected across captured transactions")
+    private Double totalGatewayChargesCollected;
+
+    @Schema(description = "Total outstanding penalty & gateway dues owed by mentors")
+    private Double totalMentorPendingDues;
+
+    @Schema(description = "Count of mentors with non-zero pending dues")
+    private Long mentorsWithPendingDuesCount;
+
     private String currency;
 }

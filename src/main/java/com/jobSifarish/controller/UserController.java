@@ -142,4 +142,25 @@ public class UserController {
             @RequestBody UserProfileUpdateRequestDTO request) {
         return ResponseEntity.ok(ApiResponse.success("User profile updated", userService.updateUserProfile(userId, request)));
     }
+
+    // ---------------------------------------------------------------- strikes & booking cooldown (v2.1.0)
+
+    @Operation(summary = "View cancellation strike history & active cooldown for a user")
+    @GetMapping("/platform-users/{userId}/strikes")
+    @IsStaff
+    public ResponseEntity<ApiResponse<UserStrikeSummaryDTO>> getUserStrikes(
+            @PathVariable String userId,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.success("User strikes retrieved", userService.getUserStrikes(userId, pageNo, noOfRecords)));
+    }
+
+    @Operation(summary = "Clear an active booking cooldown for a user (ADMIN)")
+    @PostMapping("/platform-users/{userId}/clear-cooldown")
+    @IsAdmin
+    public ResponseEntity<ApiResponse<UserSummaryDTO>> clearBookingCooldown(
+            @PathVariable String userId,
+            @Valid @RequestBody RemarksRequestDTO request) {
+        return ResponseEntity.ok(ApiResponse.success("Booking cooldown cleared", userService.clearBookingCooldown(userId, request.getRemarks())));
+    }
 }

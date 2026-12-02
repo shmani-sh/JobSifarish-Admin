@@ -23,6 +23,7 @@ public class ReportDetailDTO {
     private int reportedUserTotalReportsReceived;
     private Double reportedUserRating;
     private String reportedUserStatus;
+    private Long liveSessionId;
     private String reportType;
     private String reportComment;
     private Long reportTime;

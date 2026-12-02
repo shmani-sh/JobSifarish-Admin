@@ -9,6 +9,8 @@ public enum AuditTarget {
     PAYMENT,
     PLATFORM_SETTING,
     USER_REPORT,
+    MENTOR_WALLET,
+    CANCELLATION_STRIKE,
     JOB,
     JOB_REPORT,
     CONVERSATION

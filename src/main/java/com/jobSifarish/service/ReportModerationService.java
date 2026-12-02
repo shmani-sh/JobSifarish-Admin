@@ -2,6 +2,7 @@ package com.jobSifarish.service;
 
 import com.jobSifarish.audit.AdminAuditService;
 import com.jobSifarish.audit.AuditTarget;
+import com.jobSifarish.specification.UserReportSpecifications;
 import com.jobSifarish.dto.ReportDecisionRequestDTO;
 import com.jobSifarish.dto.ReportDetailDTO;
 import com.jobSifarish.dto.ReportSummaryDTO;
@@ -91,7 +92,7 @@ public class ReportModerationService {
         ReportDecision decision = ReportDecision.parse(request.getDecision());
         String remarks = request.getAdminRemarks().trim();
         ReportUserDO report = load(reportId);
-        if (!"ACTIVE".equalsIgnoreCase(report.getStatus())) {
+        if (report.getStatus() == null || !UserReportSpecifications.OPEN_STATUSES.contains(report.getStatus().toUpperCase(Locale.ROOT))) {
             throw BusinessException.conflict("Only ACTIVE reports can be decided (current status: " + report.getStatus() + ")");
         }
         UserDO reported = report.getReportedToUserDO();
@@ -149,6 +150,7 @@ public class ReportModerationService {
                 .reportedUserId(to != null ? HashIdUtil.encode(to.getUserId()) : "")
                 .reportedUserName(to != null ? to.getFullName() : "Unknown")
                 .reportedUserEmail(to != null ? to.getEmailAddress() : "")
+                .liveSessionId(r.getLiveSessionId())
                 .reportType(r.getReportType())
                 .reportComment(r.getReportComment())
                 .reportTime(r.getReportTime())
@@ -198,6 +200,7 @@ public class ReportModerationService {
                 .reportedUserTotalReportsReceived((int) totalReports)
                 .reportedUserRating(averageRating)
                 .reportedUserStatus(userStatus)
+                .liveSessionId(r.getLiveSessionId())
                 .reportType(r.getReportType())
                 .reportComment(r.getReportComment())
                 .reportTime(r.getReportTime())

@@ -26,8 +26,23 @@ class MoneyAndStatusTest {
         assertThat(EscrowStatus.fromDb("PAYMENT_RECEIVED")).isEqualTo(EscrowStatus.DISBURSED);
         assertThat(EscrowStatus.fromDb("Completed")).isEqualTo(EscrowStatus.DISBURSED);
         assertThat(EscrowStatus.fromDb("REFUNDED_TO_LEARNER")).isEqualTo(EscrowStatus.REFUNDED);
+        assertThat(EscrowStatus.fromDb("PENDING")).isEqualTo(EscrowStatus.PENDING);
+        assertThat(EscrowStatus.fromDb("FAILED")).isEqualTo(EscrowStatus.FAILED);
+        assertThat(EscrowStatus.fromDb("EXPIRED")).isEqualTo(EscrowStatus.EXPIRED);
+        assertThat(EscrowStatus.fromDb("CANCEL_COMPENSATION_PROCESSING")).isEqualTo(EscrowStatus.CANCEL_COMPENSATION_PROCESSING);
+        assertThat(EscrowStatus.fromDb("PAYOUT_INITIATED")).isEqualTo(EscrowStatus.PAYOUT_INITIATED);
+        assertThat(EscrowStatus.fromDb("PAYOUT_FAILED")).isEqualTo(EscrowStatus.PAYOUT_FAILED);
+        assertThat(EscrowStatus.fromDb("PAYOUT_REVERSED")).isEqualTo(EscrowStatus.PAYOUT_REVERSED);
+        assertThat(EscrowStatus.fromDb("REFUND_INITIATED")).isEqualTo(EscrowStatus.REFUND_PENDING);
         assertThat(EscrowStatus.fromDb("something-new")).isEqualTo(EscrowStatus.UNKNOWN);
         assertThat(EscrowStatus.PAYOUT_HOLD.dbValue()).isEqualTo("SESSION_COMPLETED_PAYMENT_PROCESSING");
+
+        assertThat(EscrowStatus.PAYOUT_HOLD.isPayoutEligible()).isTrue();
+        assertThat(EscrowStatus.CANCEL_COMPENSATION_PROCESSING.isPayoutEligible()).isTrue();
+        assertThat(EscrowStatus.PAYOUT_FAILED.isPayoutEligible()).isTrue();
+        assertThat(EscrowStatus.PAYOUT_REVERSED.isPayoutEligible()).isTrue();
+        assertThat(EscrowStatus.HELD_IN_ESCROW.isPayoutEligible()).isFalse();
+        assertThat(EscrowStatus.DISBURSED.isPayoutEligible()).isFalse();
     }
 
     @Test

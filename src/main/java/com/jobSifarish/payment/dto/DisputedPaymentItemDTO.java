@@ -17,6 +17,9 @@ public class DisputedPaymentItemDTO {
     private String learnerName;
     private String mentorEmail;
     private String mentorName;
+    private Double sessionBaseAmount;
+    private Double learnerGatewayCharge;
+    private String paymentGateway;
     private Double paymentAmount;
     private Double platformCommissionAmount;
     private Double netPayoutAmount;

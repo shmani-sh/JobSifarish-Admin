@@ -8,6 +8,9 @@ import com.jobSifarish.security.role.Role;
 import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.job.dao.ApplyJobDAO;
 import com.jobSifarish.job.dao.JobDAO;
+import com.jobSifarish.notification.enums.NotificationType;
+import com.jobSifarish.notification.event.NotificationEventPublisher;
+import com.jobSifarish.payment.dao.CancellationStrikeLogDAO;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.security.StaffGuard;
 import com.jobSifarish.session.dao.LiveSessionDAO;
@@ -26,14 +29,13 @@ import com.jobSifarish.util.HashIdUtil;
 import com.jobSifarish.util.Paging;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-
-/** User directory, 360Â° profile and account governance. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -50,6 +52,11 @@ public class UserAdminService {
     private final StaffGuard staffGuard;
     private final CurrentAdmin currentAdmin;
     private final AdminAuditService audit;
+
+    @Autowired(required = false)
+    private CancellationStrikeLogDAO strikeLogDAO;
+    @Autowired(required = false)
+    private NotificationEventPublisher notifications;
 
     // ------------------------------------------------------------------ directory
 
@@ -173,6 +180,49 @@ public class UserAdminService {
         return toDetail(admin);
     }
 
+    // ------------------------------------------------------------------ strikes & cooldown (v2.1.0)
+
+    @Transactional(readOnly = true)
+    public UserStrikeSummaryDTO getUserStrikes(String identifier, int pageNo, int noOfRecords) {
+        UserDO user = resolve(identifier);
+        long now = System.currentTimeMillis();
+        long thirtyDaysAgo = now - 30L * 24L * 60L * 60L * 1000L;
+        int last30 = strikeLogDAO == null ? 0 : strikeLogDAO.sumStrikeWeightSince(user, thirtyDaysAgo);
+        long total = strikeLogDAO == null ? 0L : strikeLogDAO.countByUser(user);
+        List<UserStrikeSummaryDTO.StrikeItem> strikes = strikeLogDAO == null ? List.of() :
+                strikeLogDAO.findByUserOrderByCreatedAtDesc(user, Paging.of(pageNo, noOfRecords, 20, Sort.unsorted()))
+                        .getContent().stream()
+                        .map(UserStrikeSummaryDTO.StrikeItem::from)
+                        .toList();
+        return UserStrikeSummaryDTO.builder()
+                .userId(HashIdUtil.encode(user.getUserId()))
+                .fullName(user.getFullName())
+                .email(user.getEmailAddress())
+                .bookingCooldownUntil(user.getBookingCooldownUntil())
+                .cooldownActive(user.getBookingCooldownUntil() != null && user.getBookingCooldownUntil() > now)
+                .strikesLast30Days(last30)
+                .totalStrikes(total)
+                .strikes(strikes)
+                .build();
+    }
+
+    @Transactional
+    public UserSummaryDTO clearBookingCooldown(String identifier, String remarks) {
+        UserDO user = resolve(identifier);
+        Long previous = user.getBookingCooldownUntil();
+        user.setBookingCooldownUntil(null);
+        userDAO.save(user);
+        audit.record("USER_COOLDOWN_CLEARED", AuditTarget.CANCELLATION_STRIKE, user.getUserId(),
+                AdminAuditService.snapshot("bookingCooldownUntil", previous),
+                AdminAuditService.snapshot("bookingCooldownUntil", null),
+                requireRemarks(remarks));
+        if (notifications != null) {
+            notifications.publish(null, user, NotificationType.SYSTEM_ALERT, user.getUserId(),
+                    "Your session booking cooldown has been lifted by the JobSifarish team.");
+        }
+        return toSummary(user, (int) reportUserDAO.countByReportedToUserDO(user));
+    }
+
     // ------------------------------------------------------------------ mapping
 
     private static void applyProfileFields(UserDO user, UserProfileUpdateRequestDTO r) {
@@ -215,6 +265,8 @@ public class UserAdminService {
                 .isAvailableForSession(user.isAvailableForSession())
                 .reportCount(reportsCount)
                 .overallRating(user.getOverAllRating())
+                .bookingCooldownUntil(user.getBookingCooldownUntil())
+                .pendingDuesAmount(user.getPendingDuesAmount())
                 .build();
     }
 
@@ -273,6 +325,9 @@ public class UserAdminService {
                 .achievements(achievements)
                 .ratings(ratings)
                 .reports(reports)
+                .bookingCooldownUntil(user.getBookingCooldownUntil())
+                .cooldownActive(user.getBookingCooldownUntil() != null && user.getBookingCooldownUntil() > System.currentTimeMillis())
+                .pendingDuesAmount(user.getPendingDuesAmount())
                 .build();
     }
 

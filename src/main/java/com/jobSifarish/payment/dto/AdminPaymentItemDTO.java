@@ -22,6 +22,12 @@ public class AdminPaymentItemDTO {
     private Party learner;
     private Party mentor;
 
+    private Double sessionBaseAmount;
+    private Double learnerGatewayCharge;
+    private Double gatewayFeePercentage;
+    private Double mentorGatewayChargeDeduction;
+    private String paymentGateway;
+
     private Double grossAmount;
     private Double commissionPercentage;
     private Double commissionAmount;
@@ -39,11 +45,20 @@ public class AdminPaymentItemDTO {
     private String payoutReference;
     private String payoutMethod;
     private String payoutApprovedBy;
+    private Integer payoutAttemptCount;
+    private String payoutFailureReason;
+    private String payoutIdempotencyKey;
 
     private String refundId;
     private Double refundAmount;
+    private String refundStatus;
+    private String refundReason;
     private Long refundRequestedAt;
     private Long refundedAt;
+
+    private Double platformCancellationFee;
+    private Double mentorCompensationAmount;
+    private String cancelledByRole;
 
     @Getter
     @Builder
@@ -72,6 +87,11 @@ public class AdminPaymentItemDTO {
                 .referenceId(p.getReferenceId())
                 .learner(Party.of(p.getPaymentByUserDO()))
                 .mentor(Party.of(p.getPaymentReceivedUserDO()))
+                .sessionBaseAmount(p.getSessionBaseAmount())
+                .learnerGatewayCharge(p.getLearnerGatewayCharge())
+                .gatewayFeePercentage(p.getGatewayFeePercentage())
+                .mentorGatewayChargeDeduction(p.getMentorGatewayChargeDeduction())
+                .paymentGateway(p.getPaymentGateway())
                 .grossAmount(p.getPaymentAmount())
                 .commissionPercentage(p.getPlatformCommissionPercentage())
                 .commissionAmount(commissionAmount)
@@ -87,10 +107,18 @@ public class AdminPaymentItemDTO {
                 .payoutReference(p.getPayoutTransactionId())
                 .payoutMethod(p.getPayoutMethod())
                 .payoutApprovedBy(p.getPayoutApprovedBy())
+                .payoutAttemptCount(p.getPayoutAttemptCount())
+                .payoutFailureReason(p.getPayoutFailureReason())
+                .payoutIdempotencyKey(p.getPayoutIdempotencyKey())
                 .refundId(p.getRefundId())
                 .refundAmount(p.getRefundAmount())
+                .refundStatus(p.getRefundStatus())
+                .refundReason(p.getRefundReason())
                 .refundRequestedAt(p.getRefundRequestedAt())
                 .refundedAt(p.getRefundedAt())
+                .platformCancellationFee(p.getPlatformCancellationFee())
+                .mentorCompensationAmount(p.getMentorCompensationAmount())
+                .cancelledByRole(p.getCancelledByRole())
                 .build();
     }
 }

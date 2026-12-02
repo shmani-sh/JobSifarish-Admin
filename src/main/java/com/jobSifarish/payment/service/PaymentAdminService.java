@@ -6,31 +6,34 @@ import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.notification.enums.NotificationType;
 import com.jobSifarish.notification.event.NotificationEventPublisher;
 import com.jobSifarish.payment.Money;
-import com.jobSifarish.payment.dao.PaymentDAO;
-import com.jobSifarish.payment.dao.PlatformSettingDAO;
+import com.jobSifarish.payment.dao.*;
 import com.jobSifarish.payment.dao.projection.PaymentStatusTotals;
 import com.jobSifarish.payment.dao.projection.RefundTotals;
 import com.jobSifarish.payment.dto.*;
-import com.jobSifarish.payment.entity.PaymentDO;
-import com.jobSifarish.payment.entity.PlatformSettingDO;
+import com.jobSifarish.payment.entity.*;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
 import com.jobSifarish.payment.gateway.PaymentGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
+import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.session.dao.projection.CountAndAmount;
 import com.jobSifarish.session.entity.LiveSessionDO;
 import com.jobSifarish.session.enums.SessionStatus;
 import com.jobSifarish.specification.PaymentSpecifications;
+import com.jobSifarish.specification.UserReportSpecifications;
 import com.jobSifarish.specification.criteria.PaymentCriteria;
+import com.jobSifarish.user.dao.ReportUserDAO;
 import com.jobSifarish.user.dao.UserDAO;
 import com.jobSifarish.user.entity.UserDO;
 import com.jobSifarish.util.HashIdUtil;
 import com.jobSifarish.util.Paging;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -56,8 +59,17 @@ import java.util.*;
 public class PaymentAdminService {
 
     public static final String COMMISSION_PERCENTAGE_KEY = "COMMISSION_PERCENTAGE";
+    public static final String GATEWAY_FEE_PERCENTAGE_KEY = "GATEWAY_FEE_PERCENTAGE";
+    public static final String ESCROW_HOLD_HOURS_KEY = "ESCROW_HOLD_HOURS";
+    public static final String CANCEL_GRACE_MINUTES_KEY = "CANCEL_GRACE_MINUTES";
+    public static final String MAX_RESCHEDULES_KEY = "MAX_RESCHEDULES";
+    public static final String MAX_ACTIVE_UNPAID_KEY = "MAX_ACTIVE_UNPAID_SESSIONS";
+    public static final String MAX_STRIKES_30D_KEY = "MAX_STRIKES_30D";
+
     public static final double DEFAULT_COMMISSION_PERCENTAGE = 10.0;
     public static final double MAX_COMMISSION_PERCENTAGE = 50.0;
+    public static final double DEFAULT_GATEWAY_FEE_PERCENTAGE = 2.36;
+    public static final double MAX_GATEWAY_FEE_PERCENTAGE = 25.0;
 
     private final PaymentDAO paymentDAO;
     private final PlatformSettingDAO platformSettingDAO;
@@ -68,8 +80,35 @@ public class PaymentAdminService {
     private final CurrentAdmin currentAdmin;
     private final NotificationEventPublisher notifications;
 
-    @org.springframework.beans.factory.annotation.Value("${app.payment.escrow-hold-days:3}")
+    @Autowired(required = false)
+    private PaytmAdminGateway paytmGateway;
+    @Autowired(required = false)
+    private PaymentAuditLogDAO paymentAuditLogDAO;
+    @Autowired(required = false)
+    private MentorPayoutAccountDAO mentorPayoutAccountDAO;
+    @Autowired(required = false)
+    private MentorWalletLedgerDAO mentorWalletLedgerDAO;
+    @Autowired(required = false)
+    private ReportUserDAO reportUserDAO;
+
+    @Value("${app.payment.escrow-hold-days:3}")
     private long escrowHoldDays = 3;
+    @Value("${app.escrow.hold-hours:72}")
+    private int defaultEscrowHoldHours = 72;
+    @Value("${app.payment.gateway-fee-percentage:2.36}")
+    private double defaultGatewayFeePct = 2.36;
+    @Value("${app.session.cancel-grace-minutes:15}")
+    private int defaultCancelGraceMinutes = 15;
+    @Value("${app.session.max-reschedules:1}")
+    private int defaultMaxReschedules = 1;
+    @Value("${app.session.max-active-unpaid:3}")
+    private int defaultMaxActiveUnpaid = 3;
+    @Value("${app.session.max-strikes-30d:3}")
+    private int defaultMaxStrikes30d = 3;
+
+    public void setPaytmGateway(PaytmAdminGateway paytmGateway) {
+        this.paytmGateway = paytmGateway;
+    }
 
     // =====================================================================================
     // READ: transactions, overview, queues
@@ -92,7 +131,7 @@ public class PaymentAdminService {
     public AdminPaymentOverviewDTO overview() {
         double inEscrow = 0, processing = 0, disbursedNet = 0, disputed = 0, refundPending = 0, refundFailed = 0;
         int inEscrowCount = 0, processingCount = 0, disbursedCount = 0, disputedCount = 0, refundPendingCount = 0, refundFailedCount = 0;
-        double grossVolume = 0, commissionEarned = 0, commissionPending = 0;
+        double grossVolume = 0, commissionEarned = 0, commissionPending = 0, gatewayCharges = 0;
 
         for (PaymentStatusTotals row : paymentDAO.aggregateByStatus()) {
             EscrowStatus status = EscrowStatus.fromDb(row.getReceivingStatus());
@@ -101,6 +140,7 @@ public class PaymentAdminService {
             double gross = row.getGross().doubleValue();
             double commission = row.getCommission().doubleValue();
             double net = row.getNet().doubleValue();
+            double gwCharge = row.getGatewayCharges() != null ? row.getGatewayCharges().doubleValue() : 0.0;
 
             boolean captured = paymentStatus != null && PaymentDO.CAPTURED_STATUSES.contains(paymentStatus);
             switch (status) {
@@ -112,9 +152,12 @@ public class PaymentAdminService {
                         continue; // order created but learner never paid: not platform money
                     }
                     grossVolume += gross;
+                    gatewayCharges += gwCharge;
                     switch (status) {
                         case HELD_IN_ESCROW -> { inEscrow += gross; inEscrowCount += count; commissionPending += commission; }
-                        case PAYOUT_HOLD -> { processing += net; processingCount += count; commissionPending += commission; }
+                        case PAYOUT_HOLD, CANCEL_COMPENSATION_PROCESSING, PAYOUT_INITIATED, PAYOUT_FAILED, PAYOUT_REVERSED -> {
+                            processing += net; processingCount += count; commissionPending += commission;
+                        }
                         case DISPUTED_ON_HOLD -> { disputed += gross; disputedCount += count; commissionPending += commission; }
                         case DISBURSED -> { disbursedNet += net; disbursedCount += count; commissionEarned += commission; }
                         default -> { }
@@ -137,6 +180,8 @@ public class PaymentAdminService {
         double pendingAmount = pending == null || pending.getAmount() == null ? 0 : pending.getAmount().doubleValue();
 
         double received = inEscrow + processing + disputed; // money currently held by the platform
+        Double pendingDues = userDAO.sumPendingDues();
+        long mentorsWithDues = userDAO.countUsersWithPendingDues();
 
         return AdminPaymentOverviewDTO.builder()
                 .paymentReceived(metric(received, inEscrowCount + processingCount + disputedCount,
@@ -161,6 +206,9 @@ public class PaymentAdminService {
                 .totalPlatformCommissionEarned(Money.round(commissionEarned))
                 .totalPlatformCommissionPending(Money.round(commissionPending))
                 .totalNetDisbursed(Money.round(disbursedNet))
+                .totalGatewayChargesCollected(Money.round(gatewayCharges))
+                .totalMentorPendingDues(Money.round(pendingDues == null ? 0.0 : pendingDues))
+                .mentorsWithPendingDuesCount(mentorsWithDues)
                 .currency("INR")
                 .build();
     }
@@ -186,6 +234,9 @@ public class PaymentAdminService {
                 .learnerName(p.getPaymentByUserDO() != null ? p.getPaymentByUserDO().getFullName() : null)
                 .mentorEmail(p.getPaymentReceivedUserDO() != null ? p.getPaymentReceivedUserDO().getEmailAddress() : null)
                 .mentorName(p.getPaymentReceivedUserDO() != null ? p.getPaymentReceivedUserDO().getFullName() : null)
+                .sessionBaseAmount(p.getSessionBaseAmount())
+                .learnerGatewayCharge(p.getLearnerGatewayCharge())
+                .paymentGateway(p.getPaymentGateway())
                 .paymentAmount(p.getPaymentAmount())
                 .platformCommissionAmount(commissionOf(p))
                 .netPayoutAmount(netOf(p))
@@ -207,20 +258,24 @@ public class PaymentAdminService {
         PaymentDO payment = load(paymentId);
         List<String> blockers = payoutBlockers(payment, System.currentTimeMillis());
         String gatewayId = gatewayPaymentId(payment);
+        String gwName = gatewayLabel(payment);
         GatewayPayment live = null;
         if (gatewayId == null) {
-            blockers.add("No Razorpay payment id recorded for this payment");
+            blockers.add("No " + gwName + " payment id recorded for this payment");
         } else {
-            live = gateway.fetchPayment(gatewayId);
+            live = fetchLivePayment(payment, gatewayId);
             blockers.addAll(gatewayBlockers(payment, live));
         }
         return GatewayVerificationDTO.builder()
                 .paymentId(paymentId)
+                .paymentGateway(gwName)
+                .orderId(payment.getOrderId())
                 .gatewayPaymentId(gatewayId)
                 .gatewayStatus(live != null ? live.status() : null)
                 .gatewayAmount(live != null ? Money.fromPaise(live.amountPaise()) : null)
                 .gatewayAmountRefunded(live != null ? Money.fromPaise(live.amountRefundedPaise()) : null)
                 .recordedAmount(payment.getPaymentAmount())
+                .expectedNetPayout(netOf(payment))
                 .amountMatches(live != null && live.amountPaise() == Money.toPaise(payment.getPaymentAmount()))
                 .eligibleForPayout(blockers.isEmpty())
                 .blockers(blockers)
@@ -247,9 +302,9 @@ public class PaymentAdminService {
         }
         String gatewayId = gatewayPaymentId(payment);
         if (gatewayId == null) {
-            throw BusinessException.conflict("Payout cannot be released: no Razorpay payment id recorded for this payment");
+            throw BusinessException.conflict("Payout cannot be released: no " + gatewayLabel(payment) + " payment id recorded for this payment");
         }
-        List<String> gatewayIssues = gatewayBlockers(payment, gateway.fetchPayment(gatewayId));
+        List<String> gatewayIssues = gatewayBlockers(payment, fetchLivePayment(payment, gatewayId));
         if (!gatewayIssues.isEmpty()) {
             throw BusinessException.conflict("Gateway verification failed: " + String.join("; ", gatewayIssues));
         }
@@ -270,10 +325,36 @@ public class PaymentAdminService {
         payment.setPayoutMethod(request.getPayoutMethod());
         payment.setPayoutApprovedBy(admin.getEmailAddress());
         payment.setPayoutRemarks(trim(request.getRemarks()));
+        payment.setPayoutFailureReason(null);
 
         audit.record("PAYOUT_DISBURSED", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment), request.getRemarks());
+        recordPaymentAudit(payment, admin.getUserId(), admin.getUserRole().name(), "PAYOUT_DISBURSED",
+                before.get("escrowStatus") != null ? String.valueOf(before.get("escrowStatus")) : null,
+                EscrowStatus.DISBURSED.dbValue(), net, request.getRemarks());
         notify(payment.getPaymentReceivedUserDO(), NotificationType.PAYMENT_DISBURSED, paymentId,
                 "Your payout of ₹" + format(net) + " has been transferred (reference " + reference + ").");
+        return toItem(payment);
+    }
+
+    /** Moves a failed/reversed automated payout back to PAYOUT_HOLD so tonight's batch or manual disburse can process it. */
+    @Transactional
+    public AdminPaymentItemDTO requeueFailedPayout(Long paymentId, String remarks) {
+        UserDO admin = currentAdmin.get();
+        PaymentDO payment = lock(paymentId);
+        EscrowStatus status = payment.getEscrowStatus();
+        if (status != EscrowStatus.PAYOUT_FAILED && status != EscrowStatus.PAYOUT_REVERSED) {
+            throw BusinessException.conflict("Only PAYOUT_FAILED or PAYOUT_REVERSED payments can be requeued (current: " + status + ")");
+        }
+        Map<String, Object> before = snapshotOf(payment);
+        String prevRaw = payment.getPaymentReceivingStatus();
+        payment.setEscrowStatus(EscrowStatus.PAYOUT_HOLD);
+        payment.setPayoutFailureReason(null);
+        if (payment.getExpectedPayoutDate() == null) {
+            payment.setExpectedPayoutDate(System.currentTimeMillis());
+        }
+        audit.record("PAYOUT_REQUEUED", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment), remarks);
+        recordPaymentAudit(payment, admin.getUserId(), admin.getUserRole().name(), "PAYOUT_REQUEUED",
+                prevRaw, EscrowStatus.PAYOUT_HOLD.dbValue(), netOf(payment), remarks);
         return toItem(payment);
     }
 
@@ -301,15 +382,20 @@ public class PaymentAdminService {
                 payment.setExpectedPayoutDate(System.currentTimeMillis());
             }
             audit.record("DISPUTE_RELEASED_TO_MENTOR", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment), notes);
+            recordPaymentAudit(payment, null, "ADMIN", "DISPUTE_RELEASED_TO_MENTOR",
+                    DisputeStatus.RAISED.name(), DisputeStatus.RESOLVED.name(), payment.getPaymentAmount(), notes);
             notify(payment.getPaymentReceivedUserDO(), NotificationType.DISPUTE_RESOLVED, paymentId,
                     "The dispute on your session was resolved in your favour. The payout will be released after admin verification.");
             notify(payment.getPaymentByUserDO(), NotificationType.DISPUTE_RESOLVED, paymentId,
                     "Your dispute was reviewed and not upheld. Reason: " + notes);
         } else {
+            payment.setCancelledByRole("ADMIN");
             issueRefund(payment, notes);
             payment.setDispute(DisputeStatus.RESOLVED_REFUNDED);
             payment.setDisputeReason(appendOutcome(payment.getDisputeReason(), "REFUNDED TO LEARNER"));
             audit.record("DISPUTE_REFUNDED_TO_LEARNER", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment), notes);
+            recordPaymentAudit(payment, null, "ADMIN", "DISPUTE_REFUNDED_TO_LEARNER",
+                    DisputeStatus.RAISED.name(), DisputeStatus.RESOLVED_REFUNDED.name(), payment.getRefundAmount(), notes);
             notify(payment.getPaymentReceivedUserDO(), NotificationType.DISPUTE_RESOLVED, paymentId,
                     "The learner's dispute was upheld and the session payment was refunded. Reason: " + notes);
         }
@@ -338,13 +424,16 @@ public class PaymentAdminService {
         if (payment.getEscrowStatus() != EscrowStatus.HELD_IN_ESCROW || !payment.isCaptured()) {
             return;
         }
+        long holdHours = Math.max(1L, getIntSetting(ESCROW_HOLD_HOURS_KEY, (int) (escrowHoldDays * 24L)));
         Map<String, Object> before = snapshotOf(payment);
         payment.setEscrowStatus(EscrowStatus.PAYOUT_HOLD);
-        payment.setExpectedPayoutDate(System.currentTimeMillis() + escrowHoldDays * 24L * 60L * 60L * 1000L);
+        payment.setExpectedPayoutDate(System.currentTimeMillis() + holdHours * 3_600_000L);
         payment.setPlatformCommissionAmount(commissionOf(payment));
         payment.setNetPayoutAmount(netOf(payment));
         audit.record("PAYOUT_HOLD_STARTED", AuditTarget.PAYMENT, payment.getPaymentId(), before, snapshotOf(payment),
                 "Session " + session.getSessionId() + " marked completed by admin");
+        recordPaymentAudit(payment, null, "ADMIN", "PAYOUT_HOLD_STARTED",
+                EscrowStatus.HELD_IN_ESCROW.dbValue(), EscrowStatus.PAYOUT_HOLD.dbValue(), payment.getNetPayoutAmount(), "Admin completed session");
     }
 
     /**
@@ -361,10 +450,18 @@ public class PaymentAdminService {
             return false;
         }
         Map<String, Object> before = snapshotOf(payment);
+        payment.setCancelledByRole("ADMIN");
         issueRefund(payment, reason);
         audit.record("PAYMENT_REFUNDED_SESSION_CANCELLED", AuditTarget.PAYMENT, payment.getPaymentId(),
                 before, snapshotOf(payment), reason);
         return true;
+    }
+
+    /** Manual trigger for admins to immediately reconcile a REFUND_PENDING payment with Razorpay/Paytm. */
+    @Transactional
+    public AdminPaymentItemDTO manualReconcileRefund(Long paymentId) {
+        reconcileRefund(paymentId);
+        return toItem(load(paymentId));
     }
 
     /** Called by the reconciliation scheduler for each REFUND_PENDING payment. */
@@ -378,19 +475,25 @@ public class PaymentAdminService {
         if (gatewayId == null) {
             return;
         }
-        GatewayRefund refund = gateway.fetchRefund(gatewayId, payment.getRefundId());
+        GatewayRefund refund = fetchGatewayRefund(payment, gatewayId, payment.getRefundId());
         Map<String, Object> before = snapshotOf(payment);
+        String gwName = gatewayLabel(payment);
         if (refund.isProcessed()) {
             markRefunded(payment);
             audit.recordSystem("REFUND_CONFIRMED", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment),
-                    "Razorpay refund " + refund.id() + " processed");
+                    gwName + " refund " + refund.id() + " processed");
+            recordPaymentAudit(payment, null, "SYSTEM", "REFUND_PROCESSED",
+                    EscrowStatus.REFUND_PENDING.dbValue(), EscrowStatus.REFUNDED.dbValue(), payment.getRefundAmount(), refund.id());
             notify(payment.getPaymentByUserDO(), NotificationType.DISPUTE_RESOLVED, paymentId,
                     "Your refund of ₹" + format(payment.getRefundAmount()) + " has been processed to your original payment method.");
         } else if (refund.isFailed()) {
             payment.setEscrowStatus(EscrowStatus.REFUND_FAILED);
+            payment.setRefundStatus("FAILED");
             audit.recordSystem("REFUND_FAILED", AuditTarget.PAYMENT, paymentId, before, snapshotOf(payment),
-                    "Razorpay refund " + refund.id() + " failed");
-            log.error("Razorpay refund {} for payment {} FAILED - admin action required", refund.id(), paymentId);
+                    gwName + " refund " + refund.id() + " failed");
+            recordPaymentAudit(payment, null, "SYSTEM", "REFUND_FAILED",
+                    EscrowStatus.REFUND_PENDING.dbValue(), EscrowStatus.REFUND_FAILED.dbValue(), payment.getRefundAmount(), refund.id());
+            log.error("{} refund {} for payment {} FAILED - admin action required", gwName, refund.id(), paymentId);
         }
     }
 
@@ -407,7 +510,10 @@ public class PaymentAdminService {
         long now = System.currentTimeMillis();
         long amountPaise = Money.toPaise(payment.getPaymentAmount());
         payment.setRefundRequestedAt(now);
+        payment.setRefundInitiatedAt(now);
+        payment.setRefundReason(truncate(reason, 500));
         payment.setRefundAmount(payment.getPaymentAmount());
+        String gwName = gatewayLabel(payment);
 
         if (amountPaise == 0) { // free session: nothing to send back
             markRefunded(payment);
@@ -415,11 +521,11 @@ public class PaymentAdminService {
         }
         String gatewayId = gatewayPaymentId(payment);
         if (gatewayId == null) {
-            throw BusinessException.conflict("No Razorpay payment id recorded for this payment; refund it manually in the Razorpay dashboard");
+            throw BusinessException.conflict("No " + gwName + " payment id recorded for this payment; refund it manually in the " + gwName + " dashboard");
         }
-        GatewayPayment live = gateway.fetchPayment(gatewayId);
+        GatewayPayment live = fetchLivePayment(payment, gatewayId);
         if (!live.isCaptured() && !"refunded".equalsIgnoreCase(live.status())) {
-            throw BusinessException.conflict("Razorpay payment is in status '" + live.status() + "', it cannot be refunded");
+            throw BusinessException.conflict(gwName + " payment is in status '" + live.status() + "', it cannot be refunded");
         }
         if (live.amountRefundedPaise() >= live.amountPaise()) {
             // already refunded at the gateway (e.g. manually from the dashboard): just align our record
@@ -427,7 +533,7 @@ public class PaymentAdminService {
             return;
         }
         long refundable = Math.min(amountPaise, live.amountPaise() - live.amountRefundedPaise());
-        GatewayRefund refund = gateway.refund(gatewayId, refundable, "adm-" + payment.getPaymentId(),
+        GatewayRefund refund = issueGatewayRefund(payment, gatewayId, refundable, "adm-" + payment.getPaymentId(),
                 Map.of("paymentId", String.valueOf(payment.getPaymentId()), "reason", truncate(reason, 250)));
 
         payment.setRefundId(refund.id());
@@ -437,19 +543,26 @@ public class PaymentAdminService {
         } else if (refund.isFailed()) {
             // keep the failed state (and refund id) so it shows up in the REFUND_FAILED queue for a retry
             payment.setEscrowStatus(EscrowStatus.REFUND_FAILED);
-            log.error("Razorpay refund {} for payment {} failed immediately", refund.id(), payment.getPaymentId());
+            payment.setRefundStatus("FAILED");
+            log.error("{} refund {} for payment {} failed immediately", gwName, refund.id(), payment.getPaymentId());
             return;
         } else {
             payment.setEscrowStatus(EscrowStatus.REFUND_PENDING);
+            payment.setRefundStatus("INITIATED");
         }
+        recordPaymentAudit(payment, null, "ADMIN", "REFUND_INITIATED",
+                status.dbValue(), payment.getPaymentReceivingStatus(), payment.getRefundAmount(), reason);
         notify(payment.getPaymentByUserDO(), NotificationType.DISPUTE_RESOLVED, payment.getPaymentId(),
                 "A refund of ₹" + format(payment.getRefundAmount()) + " has been initiated to your original payment method.");
     }
 
     private void markRefunded(PaymentDO payment) {
+        long now = System.currentTimeMillis();
         payment.setEscrowStatus(EscrowStatus.REFUNDED);
         payment.setPaymentStatus("REFUNDED");
-        payment.setRefundedAt(System.currentTimeMillis());
+        payment.setRefundStatus("PROCESSED");
+        payment.setRefundedAt(now);
+        payment.setRefundCompletedAt(now);
     }
 
     // =====================================================================================
@@ -526,6 +639,207 @@ public class PaymentAdminService {
     }
 
     // =====================================================================================
+    // POLICY SETTINGS, AUDIT LOGS, PAYOUT KYC & MENTOR WALLET DUES (v2.1.0)
+    // =====================================================================================
+
+    @Transactional(readOnly = true)
+    public PlatformSettingsDTO getPlatformSettings() {
+        Optional<PlatformSettingDO> commissionRow = platformSettingDAO.findBySettingKey(COMMISSION_PERCENTAGE_KEY);
+        return PlatformSettingsDTO.builder()
+                .commissionPercentage(defaultCommissionPercentage())
+                .gatewayFeePercentage(getDoubleSetting(GATEWAY_FEE_PERCENTAGE_KEY, defaultGatewayFeePct))
+                .escrowHoldHours(getIntSetting(ESCROW_HOLD_HOURS_KEY, defaultEscrowHoldHours))
+                .cancelGraceMinutes(getIntSetting(CANCEL_GRACE_MINUTES_KEY, defaultCancelGraceMinutes))
+                .maxReschedules(getIntSetting(MAX_RESCHEDULES_KEY, defaultMaxReschedules))
+                .maxActiveUnpaidSessions(getIntSetting(MAX_ACTIVE_UNPAID_KEY, defaultMaxActiveUnpaid))
+                .maxStrikes30Days(getIntSetting(MAX_STRIKES_30D_KEY, defaultMaxStrikes30d))
+                .updatedAt(commissionRow.map(PlatformSettingDO::getUpdatedAt).orElse(null))
+                .updatedBy(commissionRow.map(PlatformSettingDO::getUpdatedByEmail).orElse(null))
+                .build();
+    }
+
+    @Transactional
+    public PlatformSettingsDTO updatePlatformSettings(PlatformSettingsDTO request) {
+        UserDO admin = currentAdmin.get();
+        long now = System.currentTimeMillis();
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+
+        if (request.getCommissionPercentage() != null) {
+            double rate = Money.round(request.getCommissionPercentage());
+            if (rate < 0 || rate > MAX_COMMISSION_PERCENTAGE) {
+                throw BusinessException.badRequest("commissionPercentage must be between 0 and " + MAX_COMMISSION_PERCENTAGE);
+            }
+            before.put(COMMISSION_PERCENTAGE_KEY, defaultCommissionPercentage());
+            upsertSetting(COMMISSION_PERCENTAGE_KEY, String.valueOf(rate), "Platform commission percentage deducted from mentor base earnings", now, admin.getEmailAddress());
+            after.put(COMMISSION_PERCENTAGE_KEY, rate);
+        }
+        if (request.getGatewayFeePercentage() != null) {
+            double gwFee = Money.round(request.getGatewayFeePercentage());
+            if (gwFee < 0 || gwFee > MAX_GATEWAY_FEE_PERCENTAGE) {
+                throw BusinessException.badRequest("gatewayFeePercentage must be between 0 and " + MAX_GATEWAY_FEE_PERCENTAGE);
+            }
+            before.put(GATEWAY_FEE_PERCENTAGE_KEY, getDoubleSetting(GATEWAY_FEE_PERCENTAGE_KEY, defaultGatewayFeePct));
+            upsertSetting(GATEWAY_FEE_PERCENTAGE_KEY, String.valueOf(gwFee), "Learner checkout Option-A gross-up gateway charge percentage", now, admin.getEmailAddress());
+            after.put(GATEWAY_FEE_PERCENTAGE_KEY, gwFee);
+        }
+        if (request.getEscrowHoldHours() != null) {
+            int holdHours = request.getEscrowHoldHours();
+            if (holdHours < 1 || holdHours > 720) {
+                throw BusinessException.badRequest("escrowHoldHours must be between 1 and 720");
+            }
+            before.put(ESCROW_HOLD_HOURS_KEY, getIntSetting(ESCROW_HOLD_HOURS_KEY, defaultEscrowHoldHours));
+            upsertSetting(ESCROW_HOLD_HOURS_KEY, String.valueOf(holdHours), "Hours after session completion before automated mentor payout", now, admin.getEmailAddress());
+            after.put(ESCROW_HOLD_HOURS_KEY, holdHours);
+        }
+        if (request.getCancelGraceMinutes() != null) {
+            int grace = request.getCancelGraceMinutes();
+            if (grace < 0 || grace > 120) {
+                throw BusinessException.badRequest("cancelGraceMinutes must be between 0 and 120");
+            }
+            before.put(CANCEL_GRACE_MINUTES_KEY, getIntSetting(CANCEL_GRACE_MINUTES_KEY, defaultCancelGraceMinutes));
+            upsertSetting(CANCEL_GRACE_MINUTES_KEY, String.valueOf(grace), "Full base-amount refund grace window (minutes) after payment if >=2h before session", now, admin.getEmailAddress());
+            after.put(CANCEL_GRACE_MINUTES_KEY, grace);
+        }
+        if (request.getMaxReschedules() != null) {
+            int maxResched = request.getMaxReschedules();
+            if (maxResched < 0 || maxResched > 10) {
+                throw BusinessException.badRequest("maxReschedules must be between 0 and 10");
+            }
+            before.put(MAX_RESCHEDULES_KEY, getIntSetting(MAX_RESCHEDULES_KEY, defaultMaxReschedules));
+            upsertSetting(MAX_RESCHEDULES_KEY, String.valueOf(maxResched), "Maximum accepted reschedules per session", now, admin.getEmailAddress());
+            after.put(MAX_RESCHEDULES_KEY, maxResched);
+        }
+        if (request.getMaxActiveUnpaidSessions() != null) {
+            int maxUnpaid = request.getMaxActiveUnpaidSessions();
+            if (maxUnpaid < 1 || maxUnpaid > 20) {
+                throw BusinessException.badRequest("maxActiveUnpaidSessions must be between 1 and 20");
+            }
+            before.put(MAX_ACTIVE_UNPAID_KEY, getIntSetting(MAX_ACTIVE_UNPAID_KEY, defaultMaxActiveUnpaid));
+            upsertSetting(MAX_ACTIVE_UNPAID_KEY, String.valueOf(maxUnpaid), "Maximum concurrent unpaid bookings allowed per learner", now, admin.getEmailAddress());
+            after.put(MAX_ACTIVE_UNPAID_KEY, maxUnpaid);
+        }
+        if (request.getMaxStrikes30Days() != null) {
+            int maxStrikes = request.getMaxStrikes30Days();
+            if (maxStrikes < 1 || maxStrikes > 20) {
+                throw BusinessException.badRequest("maxStrikes30Days must be between 1 and 20");
+            }
+            before.put(MAX_STRIKES_30D_KEY, getIntSetting(MAX_STRIKES_30D_KEY, defaultMaxStrikes30d));
+            upsertSetting(MAX_STRIKES_30D_KEY, String.valueOf(maxStrikes), "Rolling 30-day late cancellation strikes threshold for booking cooldown", now, admin.getEmailAddress());
+            after.put(MAX_STRIKES_30D_KEY, maxStrikes);
+        }
+        if (!after.isEmpty()) {
+            audit.record("PLATFORM_SETTINGS_UPDATED", AuditTarget.PLATFORM_SETTING, "ALL", before, after, "Policy updated by admin");
+        }
+        return getPlatformSettings();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentAuditLogDTO> getPaymentAuditLogs(Long paymentId) {
+        load(paymentId);
+        if (paymentAuditLogDAO == null) {
+            return List.of();
+        }
+        return paymentAuditLogDAO.findByPaymentIdOrderByCreatedAtAsc(paymentId).stream()
+                .map(PaymentAuditLogDTO::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MentorPayoutAccountAdminDTO getMentorPayoutAccount(String mentorUserId) {
+        UserDO mentor = resolveUser(mentorUserId);
+        if (mentorPayoutAccountDAO == null) {
+            throw BusinessException.notFound("Payout account repository is unavailable");
+        }
+        MentorPayoutAccountDO account = mentorPayoutAccountDAO
+                .findFirstByUserAndIsPrimaryTrueOrderByCreatedAtDesc(mentor)
+                .or(() -> mentorPayoutAccountDAO.findByUserOrderByCreatedAtDesc(mentor).stream().findFirst())
+                .orElseThrow(() -> BusinessException.notFound("No payout account configured for mentor: " + mentor.getEmailAddress()));
+        return MentorPayoutAccountAdminDTO.from(account);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MentorDueItemDTO> listMentorsWithPendingDues(int pageNo, int noOfRecords) {
+        long now = System.currentTimeMillis();
+        return userDAO.findByPendingDuesAmountGreaterThanOrderByPendingDuesAmountDesc(0.0, page(pageNo, noOfRecords, Sort.unsorted()))
+                .map(u -> MentorDueItemDTO.from(u, now));
+    }
+
+    @Transactional(readOnly = true)
+    public MentorWalletSummaryDTO getMentorWalletSummary(String mentorUserId, int pageNo, int noOfRecords) {
+        UserDO mentor = resolveUser(mentorUserId);
+        long now = System.currentTimeMillis();
+        String payoutStatus = mentorPayoutAccountDAO == null ? null :
+                mentorPayoutAccountDAO.findFirstByUserAndIsPrimaryTrueOrderByCreatedAtDesc(mentor)
+                        .map(MentorPayoutAccountDO::getVerificationStatus)
+                        .orElse("NOT_CONFIGURED");
+        List<MentorWalletSummaryDTO.LedgerItem> entries = mentorWalletLedgerDAO == null ? List.of() :
+                mentorWalletLedgerDAO.findByMentorOrderByCreatedAtDesc(mentor, page(pageNo, noOfRecords, Sort.unsorted()))
+                        .getContent().stream()
+                        .map(MentorWalletSummaryDTO.LedgerItem::from)
+                        .toList();
+        return MentorWalletSummaryDTO.builder()
+                .mentorUserId(HashIdUtil.encode(mentor.getUserId()))
+                .mentorFullName(mentor.getFullName())
+                .mentorEmail(mentor.getEmailAddress())
+                .pendingDuesAmount(mentor.getPendingDuesAmount() != null ? Money.round(mentor.getPendingDuesAmount()) : 0.0)
+                .bookingCooldownUntil(mentor.getBookingCooldownUntil())
+                .cooldownActive(mentor.getBookingCooldownUntil() != null && mentor.getBookingCooldownUntil() > now)
+                .payoutAccountVerificationStatus(payoutStatus)
+                .ledgerEntries(entries)
+                .build();
+    }
+
+    @Transactional
+    public MentorWalletSummaryDTO waiveMentorDues(String mentorUserId, WaiveDuesRequestDTO request) {
+        UserDO mentor = resolveUser(mentorUserId);
+        double currentDues = mentor.getPendingDuesAmount() == null ? 0.0 : Money.round(mentor.getPendingDuesAmount());
+        if (currentDues <= 0.0) {
+            throw BusinessException.conflict("Mentor has no pending dues to waive");
+        }
+        double waiveAmount = request.getAmount() == null
+                ? currentDues
+                : Math.min(currentDues, Money.round(request.getAmount()));
+        if (waiveAmount <= 0.0) {
+            throw BusinessException.badRequest("Waiver amount must be positive");
+        }
+        long now = System.currentTimeMillis();
+        double newDues = Money.subtract(currentDues, waiveAmount);
+        mentor.setPendingDuesAmount(newDues);
+        userDAO.save(mentor);
+
+        if (mentorWalletLedgerDAO != null) {
+            mentorWalletLedgerDAO.save(MentorWalletLedgerDO.builder()
+                    .mentor(mentor)
+                    .entryType("ADMIN_WAIVER_CREDIT")
+                    .signedAmount(waiveAmount)
+                    .description(truncate("Admin waiver: " + request.getRemarks().trim(), 500))
+                    .settled(true)
+                    .createdAt(now)
+                    .settledAt(now)
+                    .build());
+            if (newDues <= 0.0) {
+                List<MentorWalletLedgerDO> unsettled = mentorWalletLedgerDAO.findByMentorAndSettledFalseOrderByCreatedAtAsc(mentor);
+                for (MentorWalletLedgerDO entry : unsettled) {
+                    entry.setSettled(true);
+                    entry.setSettledAt(now);
+                }
+                if (!unsettled.isEmpty()) {
+                    mentorWalletLedgerDAO.saveAll(unsettled);
+                }
+            }
+        }
+
+        audit.record("MENTOR_DUES_WAIVED", AuditTarget.MENTOR_WALLET, mentor.getUserId(),
+                AdminAuditService.snapshot("pendingDuesAmount", currentDues),
+                AdminAuditService.snapshot("pendingDuesAmount", newDues, "waivedAmount", waiveAmount),
+                request.getRemarks().trim());
+        notify(mentor, NotificationType.SYSTEM_ALERT, mentor.getUserId(),
+                "₹" + format(waiveAmount) + " of your pending wallet dues were waived by Admin. Remaining dues: ₹" + format(newDues) + ".");
+        return getMentorWalletSummary(mentorUserId, 1, 20);
+    }
+
+    // =====================================================================================
     // HELPERS
     // =====================================================================================
 
@@ -533,11 +847,15 @@ public class PaymentAdminService {
     List<String> payoutBlockers(PaymentDO p, long now) {
         List<String> blockers = new ArrayList<>();
         EscrowStatus status = p.getEscrowStatus();
-        if (status != EscrowStatus.PAYOUT_HOLD) {
+        if (!status.isPayoutEligible()) {
             blockers.add("payment must be in payout hold after a completed session (current: " + status + ")");
         }
         if (p.getDispute() == DisputeStatus.RAISED) {
             blockers.add("learner dispute is open");
+        }
+        if (reportUserDAO != null && p.getPaymentReceivedUserDO() != null
+                && reportUserDAO.existsOpenReportAgainst(p.getPaymentReceivedUserDO(), UserReportSpecifications.OPEN_STATUSES)) {
+            blockers.add("mentor has an open abuse/safety report");
         }
         if (!p.isCaptured()) {
             blockers.add("learner payment is not captured (status " + p.getPaymentStatus() + ")");
@@ -546,7 +864,7 @@ public class PaymentAdminService {
             blockers.add("post-session hold period has not ended"
                     + (p.getExpectedPayoutDate() != null ? " (ends " + new Date(p.getExpectedPayoutDate()) + ")" : ""));
         }
-        if (p.getRefundAmount() != null && p.getRefundAmount() > 0) {
+        if (status != EscrowStatus.CANCEL_COMPENSATION_PROCESSING && p.getRefundAmount() != null && p.getRefundAmount() > 0) {
             blockers.add("payment has a refund recorded");
         }
         if (netOf(p) <= 0) {
@@ -557,21 +875,40 @@ public class PaymentAdminService {
 
     private List<String> gatewayBlockers(PaymentDO p, GatewayPayment live) {
         List<String> blockers = new ArrayList<>();
+        String gwName = gatewayLabel(p);
         if (!live.isCaptured()) {
-            blockers.add("Razorpay reports the payment as '" + live.status() + "', not captured");
+            blockers.add(gwName + " reports the payment as '" + live.status() + "', not captured");
         }
-        if (live.amountRefundedPaise() > 0) {
-            blockers.add("Razorpay shows ₹" + format(Money.fromPaise(live.amountRefundedPaise())) + " already refunded");
+        if (p.getEscrowStatus() == EscrowStatus.CANCEL_COMPENSATION_PROCESSING) {
+            long remainingPaise = Math.max(0L, live.amountPaise() - live.amountRefundedPaise());
+            long expectedNetPaise = Money.toPaise(netOf(p));
+            if (remainingPaise < expectedNetPaise) {
+                blockers.add(gwName + " remaining unrefunded balance ₹" + format(Money.fromPaise(remainingPaise))
+                        + " is less than required mentor compensation ₹" + format(Money.fromPaise(expectedNetPaise)));
+            }
+        } else if (live.amountRefundedPaise() > 0) {
+            blockers.add(gwName + " shows ₹" + format(Money.fromPaise(live.amountRefundedPaise())) + " already refunded");
         }
         long recorded = Money.toPaise(p.getPaymentAmount());
         if (live.amountPaise() != recorded) {
-            blockers.add("amount mismatch: Razorpay ₹" + format(Money.fromPaise(live.amountPaise()))
+            blockers.add("amount mismatch: " + gwName + " ₹" + format(Money.fromPaise(live.amountPaise()))
                     + " vs recorded ₹" + format(p.getPaymentAmount()));
         }
         return blockers;
     }
 
     private String gatewayPaymentId(PaymentDO payment) {
+        if (isPaytm(payment)) {
+            String txn = trim(payment.getTransactionId());
+            if (txn != null) {
+                return txn;
+            }
+            String sessionTxn = liveSessionDAO.findByPayment(payment)
+                    .map(LiveSessionDO::getRazorpayPaymentId)
+                    .map(PaymentAdminService::trim)
+                    .orElse(null);
+            return sessionTxn != null ? sessionTxn : trim(payment.getOrderId());
+        }
         if (payment.getTransactionId() != null && payment.getTransactionId().startsWith("pay_")) {
             return payment.getTransactionId();
         }
@@ -581,19 +918,130 @@ public class PaymentAdminService {
                 .orElse(null);
     }
 
+    private boolean isPaytm(PaymentDO p) {
+        if (p == null) return false;
+        if ("PAYTM".equalsIgnoreCase(p.getPaymentGateway())) return true;
+        if (p.getOrderId() != null && (p.getOrderId().startsWith("JS_PTM_") || p.getOrderId().startsWith("ORDER_PAYTM_"))) return true;
+        return p.getTransactionId() != null && p.getTransactionId().startsWith("TXN_PAYTM_");
+    }
+
+    private String gatewayLabel(PaymentDO p) {
+        return isPaytm(p) ? "Paytm" : "Razorpay";
+    }
+
+    private GatewayPayment fetchLivePayment(PaymentDO payment, String gatewayId) {
+        if (isPaytm(payment)) {
+            if (paytmGateway == null) {
+                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+            }
+            return paytmGateway.fetchPayment(payment);
+        }
+        return gateway.fetchPayment(gatewayId);
+    }
+
+    private GatewayRefund issueGatewayRefund(PaymentDO payment, String gatewayId, long amountPaise, String receipt, Map<String, String> notes) {
+        if (isPaytm(payment)) {
+            if (paytmGateway == null) {
+                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+            }
+            return paytmGateway.refund(payment, amountPaise, receipt);
+        }
+        return gateway.refund(gatewayId, amountPaise, receipt, notes);
+    }
+
+    private GatewayRefund fetchGatewayRefund(PaymentDO payment, String gatewayId, String refundId) {
+        if (isPaytm(payment)) {
+            if (paytmGateway == null) {
+                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+            }
+            return paytmGateway.fetchRefund(payment, refundId);
+        }
+        return gateway.fetchRefund(gatewayId, refundId);
+    }
+
+    private double effectiveBaseOf(PaymentDO p) {
+        return (p.getSessionBaseAmount() != null && p.getSessionBaseAmount() > 0)
+                ? p.getSessionBaseAmount()
+                : p.getPaymentAmount();
+    }
+
     private double commissionOf(PaymentDO p) {
         if (p.getPlatformCommissionAmount() != null && p.getPlatformCommissionAmount() > 0) {
             return Money.round(p.getPlatformCommissionAmount());
         }
         Double pct = p.getPlatformCommissionPercentage() != null ? p.getPlatformCommissionPercentage() : DEFAULT_COMMISSION_PERCENTAGE;
-        return Money.commission(p.getPaymentAmount(), pct);
+        return Money.commission(effectiveBaseOf(p), pct);
     }
 
     private double netOf(PaymentDO p) {
         if (p.getNetPayoutAmount() != null && p.getNetPayoutAmount() > 0) {
             return Money.round(p.getNetPayoutAmount());
         }
-        return Money.subtract(p.getPaymentAmount(), commissionOf(p));
+        return Money.subtract(effectiveBaseOf(p), commissionOf(p));
+    }
+
+    private void upsertSetting(String key, String value, String description, long now, String adminEmail) {
+        PlatformSettingDO setting = platformSettingDAO.findBySettingKey(key)
+                .orElseGet(() -> PlatformSettingDO.builder().settingKey(key).build());
+        setting.setSettingValue(value);
+        if (description != null && !description.isBlank()) {
+            setting.setDescription(description);
+        }
+        setting.setUpdatedAt(now);
+        setting.setUpdatedByEmail(adminEmail);
+        platformSettingDAO.save(setting);
+    }
+
+    private double getDoubleSetting(String key, double fallback) {
+        return platformSettingDAO.findBySettingKey(key)
+                .map(s -> {
+                    try {
+                        return Double.parseDouble(s.getSettingValue().trim());
+                    } catch (Exception e) {
+                        return fallback;
+                    }
+                })
+                .orElse(fallback);
+    }
+
+    private int getIntSetting(String key, int fallback) {
+        return platformSettingDAO.findBySettingKey(key)
+                .map(s -> {
+                    try {
+                        return (int) Math.round(Double.parseDouble(s.getSettingValue().trim()));
+                    } catch (Exception e) {
+                        return fallback;
+                    }
+                })
+                .orElse(fallback);
+    }
+
+    private void recordPaymentAudit(PaymentDO payment, Long actorUserId, String actorRole, String eventType,
+                                    String previousStatus, String newStatus, Double amount, String details) {
+        if (paymentAuditLogDAO == null || payment == null) {
+            return;
+        }
+        try {
+            Long sessionId = null;
+            if (payment.getReferenceId() != null) {
+                sessionId = HashIdUtil.decodeOrParse(payment.getReferenceId());
+            }
+            paymentAuditLogDAO.save(PaymentAuditLogDO.builder()
+                    .paymentId(payment.getPaymentId())
+                    .sessionId(sessionId)
+                    .orderId(payment.getOrderId())
+                    .actorUserId(actorUserId)
+                    .actorRole(actorRole)
+                    .eventType(eventType)
+                    .previousStatus(previousStatus)
+                    .newStatus(newStatus)
+                    .amount(amount)
+                    .details(truncate(details, 1000))
+                    .createdAt(System.currentTimeMillis())
+                    .build());
+        } catch (Exception e) {
+            log.debug("Failed to write PaymentAuditLogDO for payment {}: {}", payment.getPaymentId(), e.getMessage());
+        }
     }
 
     private AdminPaymentItemDTO toItem(PaymentDO p) {

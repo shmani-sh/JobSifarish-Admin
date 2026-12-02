@@ -60,7 +60,9 @@ public class DashboardService {
             metrics.grossTransactionVolume(money.getTotalGrossVolume())
                     .fundsInEscrow(money.getPaymentReceivedAmount())
                     .totalDisbursedPayouts(money.getTotalNetDisbursed())
-                    .platformRevenue(money.getTotalPlatformCommissionEarned());
+                    .platformRevenue(money.getTotalPlatformCommissionEarned())
+                    .totalMentorPendingDues(money.getTotalMentorPendingDues())
+                    .mentorsWithPendingDues(money.getMentorsWithPendingDuesCount());
         }
         return metrics.build();
     }

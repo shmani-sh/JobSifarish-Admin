@@ -10,11 +10,14 @@ import java.util.List;
 @Builder
 public class GatewayVerificationDTO {
     private Long paymentId;
+    private String paymentGateway;
+    private String orderId;
     private String gatewayPaymentId;
     private String gatewayStatus;
     private Double gatewayAmount;
     private Double gatewayAmountRefunded;
     private Double recordedAmount;
+    private Double expectedNetPayout;
     private boolean amountMatches;
     private boolean eligibleForPayout;
     /** Human-readable reasons why the payout cannot be released yet (empty when eligible). */

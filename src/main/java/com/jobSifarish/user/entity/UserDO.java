@@ -136,6 +136,14 @@ public class UserDO {
     @Column(name = "custom_commission_percentage")
     private Double customCommissionPercentage;
 
+    @Column(name = "booking_cooldown_until")
+    private Long bookingCooldownUntil;
+
+    @Column(name = "pending_dues_amount")
+    @ColumnDefault("0.0")
+    @Builder.Default
+    private Double pendingDuesAmount = 0.0;
+
     private boolean isUserBlocked;
 
     @Column(nullable = false)
@@ -179,6 +187,7 @@ public class UserDO {
         this.userStatus = UserStatus.OFFLINE;
         this.userRole = Role.USER;
         this.isDeleted = false;
+        this.pendingDuesAmount = 0.0;
     }
 
     public Role getUserRole() {

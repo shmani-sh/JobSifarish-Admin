@@ -33,4 +33,8 @@ public interface ReportUserDAO extends JpaRepository<ReportUserDO, Long>, JpaSpe
     /** Report counts for a page of users in one query. Columns: userId, count. */
     @Query("select r.reportedToUserDO.userId as entityId, count(r) as total from ReportUserDO r where r.reportedToUserDO.userId in :userIds group by r.reportedToUserDO.userId")
     List<IdCount> countByReportedUserIds(@Param("userIds") Collection<Long> userIds);
+
+    @Query("select count(r) > 0 from ReportUserDO r where r.reportedToUserDO = :user and upper(r.status) in :statuses")
+    boolean existsOpenReportAgainst(@Param("user") UserDO user, @Param("statuses") Collection<String> statuses);
+
 }

@@ -23,6 +23,9 @@ public class ReportUserDO {
 	@ManyToOne(fetch = FetchType.LAZY)
 	private UserDO reportedToUserDO;
 
+	@Column(name = "live_session_id")
+	private Long liveSessionId;
+
 	private String reportType; // e.g. "HARASSMENT", "SPAM", "FAKE_PROFILE", "INAPPROPRIATE_CONTENT"
 	private String reportComment;
 	private Long reportTime;

@@ -48,6 +48,13 @@ public class LiveSessionDO {
     @Column(name = "scheduled_end_time", nullable = false)
     private Long scheduledEndTime;
 
+    @Column(name = "original_scheduled_start_time")
+    private Long originalScheduledStartTime;
+
+    @Builder.Default
+    @Column(name = "reschedule_count")
+    private Integer rescheduleCount = 0;
+
     @Column(name = "duration_minutes", nullable = false)
     private int durationMinutes;
 
@@ -74,6 +81,15 @@ public class LiveSessionDO {
     @Column(name = "cancellation_reason", length = 500)
     private String cancellationReason;
 
+    @Column(name = "cancelled_by_user_id")
+    private Long cancelledByUserId;
+
+    @Column(name = "cancelled_at")
+    private Long cancelledAt;
+
+    @Column(name = "effective_cancel_penalty_pct")
+    private Double effectiveCancelPenaltyPct;
+
     @Column(name = "rescheduled_start_time")
     private Long rescheduledStartTime;
 
@@ -93,6 +109,15 @@ public class LiveSessionDO {
 
     @Column(name = "razorpay_payment_id")
     private String razorpayPaymentId;
+
+    @Column(name = "payment_order_created_at")
+    private Long paymentOrderCreatedAt;
+
+    @Column(name = "mentor_joined_at")
+    private Long mentorJoinedAt;
+
+    @Column(name = "learner_joined_at")
+    private Long learnerJoinedAt;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "payment_id")

@@ -68,6 +68,12 @@ public class UserSummaryDTO {
     @Schema(description = "Overall aggregate rating score (0.0 to 5.0)", example = "4.8")
     private Double overallRating;
 
+    @Schema(description = "Booking cooldown expiry timestamp in epoch milliseconds if active", example = "1730000000000")
+    private Long bookingCooldownUntil;
+
+    @Schema(description = "Outstanding mentor penalty / gateway dues in INR", example = "0.0")
+    private Double pendingDuesAmount;
+
     @Schema(description = "Account registration timestamp in epoch milliseconds", example = "1730000000000")
     private Long createdAt;
 }

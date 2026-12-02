@@ -1,24 +1,29 @@
 package com.jobSifarish.payment;
 
 import com.jobSifarish.audit.AdminAuditService;
+import com.jobSifarish.audit.AuditTarget;
 import com.jobSifarish.security.role.Role;
 import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.notification.event.NotificationEventPublisher;
 import com.jobSifarish.payment.dao.PaymentDAO;
+import com.jobSifarish.payment.dao.PaymentAuditLogDAO;
 import com.jobSifarish.payment.dao.PlatformSettingDAO;
-import com.jobSifarish.payment.dto.DisputeResolutionRequestDTO;
-import com.jobSifarish.payment.dto.PayoutDisbursementRequestDTO;
-import com.jobSifarish.payment.dto.RefundRequestDTO;
+import com.jobSifarish.payment.dao.MentorWalletLedgerDAO;
+import com.jobSifarish.payment.dto.*;
+import com.jobSifarish.payment.entity.MentorWalletLedgerDO;
 import com.jobSifarish.payment.entity.PaymentDO;
+import com.jobSifarish.payment.entity.PlatformSettingDO;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
 import com.jobSifarish.payment.gateway.PaymentGateway;
+import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
 import com.jobSifarish.payment.service.PaymentAdminService;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.user.dao.UserDAO;
+import com.jobSifarish.user.dao.ReportUserDAO;
 import com.jobSifarish.user.entity.UserDO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +33,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,6 +58,10 @@ class PaymentAdminServiceTest {
     @Mock AdminAuditService audit;
     @Mock CurrentAdmin currentAdmin;
     @Mock NotificationEventPublisher notifications;
+    @Mock PaytmAdminGateway paytmGateway;
+    @Mock PaymentAuditLogDAO paymentAuditLogDAO;
+    @Mock MentorWalletLedgerDAO mentorWalletLedgerDAO;
+    @Mock ReportUserDAO reportUserDAO;
 
     @InjectMocks PaymentAdminService service;
 
@@ -57,6 +69,11 @@ class PaymentAdminServiceTest {
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(service, "paytmGateway", paytmGateway);
+        ReflectionTestUtils.setField(service, "paymentAuditLogDAO", paymentAuditLogDAO);
+        ReflectionTestUtils.setField(service, "mentorWalletLedgerDAO", mentorWalletLedgerDAO);
+        ReflectionTestUtils.setField(service, "reportUserDAO", reportUserDAO);
+
         UserDO admin = new UserDO();
         admin.setUserId(1L);
         admin.setEmailAddress("admin@example.com");
@@ -185,5 +202,136 @@ class PaymentAdminServiceTest {
     void cannotResolveADisputeThatIsNotOpen() {
         assertThatThrownBy(() -> service.resolveDispute(42L, new DisputeResolutionRequestDTO("REFUND_TO_LEARNER", "notes")))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("no open dispute");
+    }
+
+    @Test
+    void grossUpPaymentsCalculateCommissionOnSessionBaseAmountOnly() {
+        payment.setSessionBaseAmount(1000.0);
+        payment.setLearnerGatewayCharge(24.17);
+        payment.setPaymentAmount(1024.17);
+        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 0L, "order_1"));
+
+        var res = service.disbursePayout(42L, payout("UTR_OPT_A_001"));
+        assertThat(payment.getPlatformCommissionAmount()).isEqualTo(100.0);
+        assertThat(payment.getNetPayoutAmount()).isEqualTo(900.0);
+        assertThat(res.getSessionBaseAmount()).isEqualTo(1000.0);
+        assertThat(res.getLearnerGatewayCharge()).isEqualTo(24.17);
+    }
+
+    @Test
+    void allowsPartialRefundCancelCompensationPayoutWhenGatewayBalanceCoversCompensation() {
+        payment.setEscrowStatus(EscrowStatus.CANCEL_COMPENSATION_PROCESSING);
+        payment.setSessionBaseAmount(1000.0);
+        payment.setLearnerGatewayCharge(24.17);
+        payment.setPaymentAmount(1024.17);
+        payment.setRefundAmount(300.0);
+        payment.setPlatformCommissionAmount(100.0);
+        payment.setNetPayoutAmount(600.0);
+        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 30000L, "order_1"));
+
+        var verification = service.verifyForPayout(42L);
+        assertThat(verification.isEligibleForPayout()).isTrue();
+        assertThat(verification.getBlockers()).isEmpty();
+
+        var disbursed = service.disbursePayout(42L, payout("UTR_COMP_001"));
+        assertThat(disbursed.getEscrowStatus()).isEqualTo("DISBURSED");
+        assertThat(disbursed.getNetPayoutAmount()).isEqualTo(600.0);
+    }
+
+    @Test
+    void blocksPayoutWhenMentorHasOpenSafetyReport() {
+        UserDO mentor = new UserDO();
+        mentor.setUserId(99L);
+        payment.setPaymentReceivedUserDO(mentor);
+        when(reportUserDAO.existsOpenReportAgainst(eq(mentor), any())).thenReturn(true);
+
+        var verification = service.verifyForPayout(42L);
+        assertThat(verification.isEligibleForPayout()).isFalse();
+        assertThat(verification.getBlockers()).anyMatch(b -> b.contains("open abuse/safety report"));
+    }
+
+    @Test
+    void routesPaytmPaymentsThroughPaytmAdminGateway() {
+        payment.setPaymentGateway("PAYTM");
+        payment.setOrderId("JS_PTM_12345");
+        payment.setTransactionId("TXN_PTM_999");
+        when(paytmGateway.fetchPayment(payment)).thenReturn(new GatewayPayment("TXN_PTM_999", "captured", 100000L, 0L, "JS_PTM_12345"));
+        when(paytmGateway.refund(payment, 100000L, "adm-42")).thenReturn(new GatewayRefund("RFND_PTM_1", "processed", 100000L));
+
+        var verify = service.verifyForPayout(42L);
+        assertThat(verify.getPaymentGateway()).isEqualTo("Paytm");
+        assertThat(verify.isEligibleForPayout()).isTrue();
+
+        var refunded = service.refundPayment(42L, new RefundRequestDTO("Learner request"));
+        assertThat(refunded.getRefundId()).isEqualTo("RFND_PTM_1");
+        assertThat(refunded.getRefundStatus()).isEqualTo("PROCESSED");
+        verify(gateway, never()).fetchPayment(anyString());
+    }
+
+    @Test
+    void requeuesFailedAutomatedPayoutBackToPayoutHold() {
+        payment.setEscrowStatus(EscrowStatus.PAYOUT_FAILED);
+        payment.setPayoutFailureReason("IMPS timeout");
+
+        var res = service.requeueFailedPayout(42L, "Mentor updated IFSC");
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.PAYOUT_HOLD);
+        assertThat(payment.getPayoutFailureReason()).isNull();
+        assertThat(res.getEscrowStatus()).isEqualTo("PAYOUT_HOLD");
+        verify(audit).record(eq("PAYOUT_REQUEUED"), any(), eq(42L), any(), any(), eq("Mentor updated IFSC"));
+    }
+
+    @Test
+    void updatesAndValidatesAllPlatformPolicySettings() {
+        AtomicReference<String> storedCommission = new AtomicReference<>("10.0");
+        when(platformSettingDAO.findBySettingKey(anyString())).thenReturn(Optional.empty());
+        when(platformSettingDAO.save(any())).thenAnswer(inv -> {
+            PlatformSettingDO s = inv.getArgument(0);
+            if (PaymentAdminService.COMMISSION_PERCENTAGE_KEY.equals(s.getSettingKey())) {
+                storedCommission.set(s.getSettingValue());
+            }
+            return s;
+        });
+
+        PlatformSettingsDTO req = PlatformSettingsDTO.builder()
+                .commissionPercentage(12.5)
+                .gatewayFeePercentage(2.5)
+                .escrowHoldHours(48)
+                .cancelGraceMinutes(20)
+                .maxReschedules(2)
+                .maxActiveUnpaidSessions(4)
+                .maxStrikes30Days(5)
+                .build();
+        service.updatePlatformSettings(req);
+
+        verify(platformSettingDAO, times(7)).save(any());
+        verify(audit).record(eq("PLATFORM_SETTINGS_UPDATED"), eq(AuditTarget.PLATFORM_SETTING), eq("ALL"), any(), any(), any());
+
+        PlatformSettingsDTO bad = PlatformSettingsDTO.builder().gatewayFeePercentage(40.0).build();
+        assertThatThrownBy(() -> service.updatePlatformSettings(bad))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("gatewayFeePercentage");
+    }
+
+    @Test
+    void waivesMentorPendingDuesAndSettlesLedgerEntries() {
+        UserDO mentor = new UserDO();
+        mentor.setUserId(77L);
+        mentor.setEmailAddress("mentor77@example.com");
+        mentor.setFullName("Mentor 77");
+        mentor.setPendingDuesAmount(350.0);
+        MentorWalletLedgerDO debt = MentorWalletLedgerDO.builder()
+                .id(1L).mentor(mentor).entryType("PENALTY_DEBIT").signedAmount(-350.0).settled(false).createdAt(1000L).build();
+
+        when(userDAO.findByEmailAddress("mentor77@example.com")).thenReturn(mentor);
+        when(mentorWalletLedgerDAO.findByMentorAndSettledFalseOrderByCreatedAtAsc(mentor)).thenReturn(List.of(debt));
+        when(mentorWalletLedgerDAO.findByMentorOrderByCreatedAtDesc(eq(mentor), any())).thenReturn(org.springframework.data.domain.Page.empty());
+
+        var summary = service.waiveMentorDues("mentor77@example.com", new WaiveDuesRequestDTO(null, "Goodwill waiver"));
+
+        assertThat(mentor.getPendingDuesAmount()).isEqualTo(0.0);
+        assertThat(debt.isSettled()).isTrue();
+        assertThat(summary.getPendingDuesAmount()).isEqualTo(0.0);
+        verify(mentorWalletLedgerDAO).save(argThat(e -> "ADMIN_WAIVER_CREDIT".equals(e.getEntryType()) && e.getSignedAmount() == 350.0));
+        verify(audit).record(eq("MENTOR_DUES_WAIVED"), eq(AuditTarget.MENTOR_WALLET), eq(77L), any(), any(), eq("Goodwill waiver"));
     }
 }

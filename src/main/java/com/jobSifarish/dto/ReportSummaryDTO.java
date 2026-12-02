@@ -17,6 +17,7 @@ public class ReportSummaryDTO {
     private String reportedUserId;
     private String reportedUserName;
     private String reportedUserEmail;
+    private Long liveSessionId;
     private String reportType;
     private String reportComment;
     private Long reportTime;

@@ -2,9 +2,11 @@ package com.jobSifarish.payment.scheduler;
 
 import com.jobSifarish.payment.dao.PaymentDAO;
 import com.jobSifarish.payment.gateway.PaymentGateway;
+import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.service.PaymentAdminService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,10 +28,13 @@ public class RefundReconciliationScheduler {
     private final PaymentDAO paymentDAO;
     private final PaymentAdminService paymentAdminService;
     private final PaymentGateway gateway;
+    @Autowired(required = false)
+    private PaytmAdminGateway paytmGateway;
 
     @Scheduled(cron = "${app.payment.refund-reconcile.cron:0 */10 * * * ?}")
     public void reconcilePendingRefunds() {
-        if (!gateway.isConfigured()) {
+        boolean anyConfigured = gateway.isConfigured() || (paytmGateway != null && paytmGateway.isConfigured());
+        if (!anyConfigured) {
             return;
         }
         List<Long> pending = paymentDAO.findPendingRefundIds();
