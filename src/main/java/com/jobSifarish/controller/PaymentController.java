@@ -30,7 +30,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * Financial operations. ADMIN and FINANCE only: moderators cannot see or move money.
+ * Financial operations. ADMIN and FINANCE only: OPERATIONS, SUPPORT, and COMPLIANCE cannot see or move money.
  * Payments can no longer be created or edited by hand: they come from the payment gateway, and admins
  * can only verify, release, refund, or resolve disputes on them.
  */

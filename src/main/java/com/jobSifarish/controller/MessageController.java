@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import com.jobSifarish.security.annotation.admin.IsAdmin;
+import com.jobSifarish.security.annotation.admin.IsCompliance;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,8 +16,8 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/messages")
 @RequiredArgsConstructor
-@IsAdmin
-@Tag(name = "Admin - Messages", description = "Investigative access to one conversation at a time; every access is audited")
+@IsCompliance
+@Tag(name = "Admin - Messages", description = "Investigative access to one conversation at a time (ADMIN and COMPLIANCE); every access is audited")
 public class MessageController {
 
     private final MessageAuditService messageAuditService;

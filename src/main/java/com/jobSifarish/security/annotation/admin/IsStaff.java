@@ -10,14 +10,12 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Grants access to general administrative staff (ADMIN or MODERATOR).
- * In the future, additional staff roles (e.g. SUPPORT, COMPLIANCE) can be included here
- * without requiring modifications to individual controller endpoints.
+ * Grants access to operational and compliance governance staff (ADMIN, OPERATIONS, or COMPLIANCE).
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Inherited
 @Documented
-@PreAuthorize("hasAnyRole(T(com.jobSifarish.security.role.Role).ADMIN.name(), T(com.jobSifarish.security.role.Role).MODERATOR.name())")
+@PreAuthorize("hasAnyRole(T(com.jobSifarish.security.role.Role).ADMIN.name(), T(com.jobSifarish.security.role.Role).OPERATIONS.name(), T(com.jobSifarish.security.role.Role).COMPLIANCE.name())")
 public @interface IsStaff {
 }

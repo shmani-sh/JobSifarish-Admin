@@ -12,7 +12,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @ToString(exclude = {"currentPassword", "newPassword"})
-@Schema(description = "Change password request for the currently authenticated admin/moderator")
+@Schema(description = "Change password request for the currently authenticated internal staff member")
 public class ChangePasswordRequestDTO {
 
     @NotBlank(message = "Current password is required")

@@ -24,7 +24,7 @@ public class UserAuthContext {
     private final UserAccountValidator accountValidator;
 
     /**
-     * Resolves and validates the currently authenticated internal admin/moderator from {@code public.admin_user_model}.
+     * Resolves and validates the currently authenticated internal staff member from {@code public.admin_user_model}.
      */
     public AdminUserModel getAuthenticatedAdmin() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

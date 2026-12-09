@@ -11,7 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import com.jobSifarish.security.annotation.admin.IsAdmin;
-import com.jobSifarish.security.annotation.admin.IsStaff;
+import com.jobSifarish.security.annotation.admin.IsSupport;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -27,7 +27,7 @@ public class SessionController {
     @Operation(summary = "List all platform sessions",
             description = "Status filter: ALL, DISPUTED, REQUESTED, ACCEPTED, REJECTED, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, CANCELLED, EXPIRED. Unknown values return 400.")
     @GetMapping
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<List<PlatformSessionSummaryDTO>>> getSessions(
             @Parameter(description = "Keyword matching topic, mentor or learner name/email") @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String status,
@@ -38,7 +38,7 @@ public class SessionController {
 
     @Operation(summary = "Get full session details")
     @GetMapping("/{sessionId}")
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<PlatformSessionSummaryDTO>> getSessionDetail(@PathVariable String sessionId) {
         return ResponseEntity.ok(ApiResponse.success("Session retrieved successfully", sessionService.getSessionDetail(sessionId)));
     }

@@ -36,8 +36,9 @@ import java.util.Locale;
 
 /**
  * Internal employee/staff authentication against {@code public.admin_user_model}.
- * Only ADMIN / MODERATOR accounts can log in here; customer accounts in {@code public.userdo}
- * are completely isolated. New staff accounts can only be created by an authenticated ADMIN.
+ * Only internal staff accounts (ADMIN, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE) can log in here;
+ * customer accounts in {@code public.userdo} are completely isolated. New staff accounts can only be
+ * created by an authenticated ADMIN.
  */
 @Slf4j
 @Service
@@ -150,8 +151,9 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     @Override
     @Transactional
     public UserSummaryDTO createStaffAccount(SignupRequestDTO request) {
-        if (request.getRole() != Role.ADMIN && request.getRole() != Role.MODERATOR && request.getRole() != Role.FINANCE) {
-            throw BusinessException.badRequest("Staff accounts can only have the ADMIN, MODERATOR or FINANCE role");
+        if (!CurrentAdmin.isStaff(request.getRole())) {
+            throw BusinessException.badRequest(
+                    "Staff accounts can only have the ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE role");
         }
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (adminUserDAO.findByEmailAddressIgnoreCase(email).isPresent()) {
@@ -171,15 +173,13 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         }
 
         AdminUserModel creator = currentAdmin.get();
-        AdminRole targetRole = switch (request.getRole()) {
-            case ADMIN -> AdminRole.ADMIN;
-            case FINANCE -> AdminRole.FINANCE;
-            default -> AdminRole.MODERATOR;
-        };
+        AdminRole targetRole = AdminRole.fromString(request.getRole().name());
         String defaultDesignation = switch (targetRole) {
             case ADMIN -> "Platform Administrator";
             case FINANCE -> "Finance Manager";
-            case MODERATOR -> "Content Moderator";
+            case OPERATIONS -> "Operations Manager";
+            case SUPPORT -> "Customer Support";
+            case COMPLIANCE -> "Compliance & Safety Officer";
         };
         long now = System.currentTimeMillis();
 
@@ -233,7 +233,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
                 .refreshToken(refresh.getToken())
                 .email(admin.getEmailAddress())
                 .fullName(admin.getFullName())
-                .role(admin.getRole() != null ? admin.getRole().name() : AdminRole.MODERATOR.name())
+                .role(admin.getRole() != null ? admin.getRole().name() : AdminRole.SUPPORT.name())
                 .build();
     }
 

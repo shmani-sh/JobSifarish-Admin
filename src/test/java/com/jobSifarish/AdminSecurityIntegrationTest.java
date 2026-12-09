@@ -55,7 +55,10 @@ class AdminSecurityIntegrationTest {
         counterStore.reset("rl:AUTH:127.0.0.1");
         counterStore.reset("rl:GENERAL:127.0.0.1");
         seedAdmin("admin@test.local", AdminRole.ADMIN);
-        seedAdmin("moderator@test.local", AdminRole.MODERATOR);
+        seedAdmin("operations@test.local", AdminRole.OPERATIONS);
+        seedAdmin("support@test.local", AdminRole.SUPPORT);
+        seedAdmin("compliance@test.local", AdminRole.COMPLIANCE);
+        seedAdmin("finance@test.local", AdminRole.FINANCE);
         seedPlatformUser("member@test.local", Role.USER);
     }
 
@@ -118,8 +121,8 @@ class AdminSecurityIntegrationTest {
     }
 
     @Test
-    void moderatorCannotCreateStaffOrTouchMoney() throws Exception {
-        String token = login("moderator@test.local");
+    void operationsCannotCreateStaffTouchMoneyOrReadMessages() throws Exception {
+        String token = login("operations@test.local");
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"X\",\"email\":\"y@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"ADMIN\"}"))
@@ -130,13 +133,63 @@ class AdminSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/payment/dues").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/messages").header("Authorization", "Bearer " + token)
+                        .param("conversationId", "room-1").param("reason", "Operations check"))
+                .andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/platform-users/1/clear-cooldown").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"remarks\":\"mod attempt\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"remarks\":\"ops attempt\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/platform-users/1/strikes").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void supportIsReadOnlyAndComplianceCanAuditMessages() throws Exception {
+        String supportToken = login("support@test.local");
+        mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/platform-users").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/sessions").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/jobs").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/reports").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/disputes").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/mentor/verifications").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isOk());
+        // SUPPORT is blocked from moderation mutations, private messages, and money
+        mvc.perform(patch("/api/admin/platform-users/1/status").header("Authorization", "Bearer " + supportToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isBlocked\":true,\"remarks\":\"support try\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/jobs/1/status").header("Authorization", "Bearer " + supportToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CLOSED\",\"remarks\":\"support try\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/reports/1/decision").header("Authorization", "Bearer " + supportToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"DISMISS\",\"adminRemarks\":\"support try\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/admin/mentor/verifications/1").header("Authorization", "Bearer " + supportToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isApproved\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/messages").header("Authorization", "Bearer " + supportToken)
+                        .param("conversationId", "room-1").param("reason", "Support read try"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/payment/overview").header("Authorization", "Bearer " + supportToken))
+                .andExpect(status().isForbidden());
+
+        // COMPLIANCE can inspect audited messages and operational views, but not payment or staff management
+        String complianceToken = login("compliance@test.local");
+        mvc.perform(get("/api/admin/messages").header("Authorization", "Bearer " + complianceToken)
+                        .param("conversationId", "room-1").param("reason", "Investigating safety report"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/payment/overview").header("Authorization", "Bearer " + complianceToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/staff").header("Authorization", "Bearer " + complianceToken))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -158,12 +211,12 @@ class AdminSecurityIntegrationTest {
                 .andExpect(status().isOk());
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"New Mod\",\"email\":\"newmod@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"MODERATOR\"}"))
+                        .content("{\"fullName\":\"New Ops\",\"email\":\"newops@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"OPERATIONS\"}"))
                 .andExpect(status().isCreated());
-        AdminUserModel createdMod = adminUserDAO.findByEmailAddressIgnoreCase("newmod@test.local").orElse(null);
-        assertThat(createdMod).isNotNull();
-        assertThat(createdMod.getRole()).isEqualTo(AdminRole.MODERATOR);
-        assertThat(userDAO.findByEmailAddress("newmod@test.local")).isNull();
+        AdminUserModel createdOps = adminUserDAO.findByEmailAddressIgnoreCase("newops@test.local").orElse(null);
+        assertThat(createdOps).isNotNull();
+        assertThat(createdOps.getRole()).isEqualTo(AdminRole.OPERATIONS);
+        assertThat(userDAO.findByEmailAddress("newops@test.local")).isNull();
     }
 
     @Test
@@ -284,7 +337,7 @@ class AdminSecurityIntegrationTest {
 
     @Test
     void adminLoginUpdatesLastLoginAndSupportsChangePasswordAndSelfProfile() throws Exception {
-        seedAdmin("pwchange@test.local", AdminRole.MODERATOR);
+        seedAdmin("pwchange@test.local", AdminRole.OPERATIONS);
         String loginBody = mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"emailAddress\":\"pwchange@test.local\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isOk())

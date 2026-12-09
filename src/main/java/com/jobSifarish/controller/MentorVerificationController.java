@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import com.jobSifarish.security.annotation.admin.IsAdmin;
 import com.jobSifarish.security.annotation.admin.IsStaff;
+import com.jobSifarish.security.annotation.admin.IsSupport;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,7 +21,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/mentor/verifications")
 @RequiredArgsConstructor
-@IsStaff
 @Tag(name = "Admin - Mentor Verifications", description = "Review mentor applications: approve, reject, revoke")
 public class MentorVerificationController {
 
@@ -28,6 +28,7 @@ public class MentorVerificationController {
 
     @Operation(summary = "List mentor verification requests", description = "Status: PENDING, APPROVED, REJECTED, REVOKED, ALL")
     @GetMapping
+    @IsSupport
     public ResponseEntity<ApiResponse<List<MentorVerificationItemDTO>>> list(
             @Parameter(description = "Keyword matching name, email, phone, headline or city") @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String status,
@@ -39,18 +40,21 @@ public class MentorVerificationController {
 
     @Operation(summary = "Get a request by its requestId (as returned by the list)")
     @GetMapping("/{requestId}")
+    @IsSupport
     public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> get(@PathVariable String requestId) {
         return ResponseEntity.ok(ApiResponse.success("Mentor verification retrieved", verificationService.getByRequestId(requestId)));
     }
 
     @Operation(summary = "Find the request of a user", description = "By encrypted/numeric user id or email")
     @GetMapping("/by-user/{userIdOrEmail}")
+    @IsSupport
     public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> getByUser(@PathVariable String userIdOrEmail) {
         return ResponseEntity.ok(ApiResponse.success("Mentor verification retrieved", verificationService.getByUser(userIdOrEmail)));
     }
 
     @Operation(summary = "Approve or reject a PENDING request", description = "Rejection requires remarks (shown to the applicant).")
     @PatchMapping("/{requestId}")
+    @IsStaff
     public ResponseEntity<ApiResponse<MentorVerificationItemDTO>> decide(
             @PathVariable String requestId,
             @Valid @RequestBody MentorVerificationDecisionRequestDTO request) {

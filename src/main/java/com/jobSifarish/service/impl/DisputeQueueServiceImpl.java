@@ -34,7 +34,7 @@ import java.util.*;
 /**
  * One queue for every issue users raise: reports on users, reports on jobs, and session payment disputes.
  * Each source keeps its own table (they are written by the user application); this service reads them
- * together, newest first, so moderators work from a single list instead of three screens.
+ * together, newest first, so staff work from a single list instead of three screens.
  */
 @Service
 @RequiredArgsConstructor

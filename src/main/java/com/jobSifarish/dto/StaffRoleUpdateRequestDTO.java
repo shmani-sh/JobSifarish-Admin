@@ -15,8 +15,8 @@ import lombok.*;
 @Schema(description = "Request body for changing an internal staff member's role (ADMIN only)")
 public class StaffRoleUpdateRequestDTO {
 
-    @NotNull(message = "Staff role is required: ADMIN, MODERATOR or FINANCE")
-    @Schema(description = "Target staff role: ADMIN, MODERATOR, or FINANCE", example = "MODERATOR")
+    @NotNull(message = "Staff role is required: ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE")
+    @Schema(description = "Target staff role: ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE", example = "OPERATIONS")
     private AdminRole role;
 
     @NotBlank(message = "Remarks are required for staff role changes (kept in the audit log)")

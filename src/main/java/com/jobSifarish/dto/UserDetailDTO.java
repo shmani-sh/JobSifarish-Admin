@@ -33,7 +33,7 @@ public class UserDetailDTO {
     @Schema(description = "Phone number", example = "+91 9876543210")
     private String phoneNumber;
 
-    @Schema(description = "Assigned user role (USER, RECRUITER, MODERATOR, FINANCE, ADMIN)", example = "USER")
+    @Schema(description = "Assigned user role (USER, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE, ADMIN)", example = "USER")
     private Role role;
 
     @Schema(description = "Employee code (internal admin accounts only)")

@@ -9,8 +9,10 @@ import com.fasterxml.jackson.annotation.JsonValue;
  */
 public enum AdminRole {
     ADMIN("System Administrator"),
-    MODERATOR("Content Moderator"),
-    FINANCE("Finance Manager");
+    FINANCE("Finance Manager"),
+    OPERATIONS("Operations Manager"),
+    SUPPORT("Customer Support"),
+    COMPLIANCE("Compliance & Safety Officer");
 
     private final String description;
 
@@ -35,18 +37,26 @@ public enum AdminRole {
         return this == ADMIN;
     }
 
-    public boolean isModerator() {
-        return this == MODERATOR;
-    }
-
     public boolean isFinance() {
         return this == FINANCE;
+    }
+
+    public boolean isOperations() {
+        return this == OPERATIONS;
+    }
+
+    public boolean isSupport() {
+        return this == SUPPORT;
+    }
+
+    public boolean isCompliance() {
+        return this == COMPLIANCE;
     }
 
     @JsonCreator
     public static AdminRole fromString(String roleStr) {
         if (roleStr == null || roleStr.trim().isEmpty()) {
-            throw new IllegalArgumentException("Admin role is required (ADMIN, MODERATOR or FINANCE)");
+            throw new IllegalArgumentException("Admin role is required (ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE)");
         }
         String normalized = roleStr.trim().toUpperCase();
         if (normalized.startsWith("ROLE_")) {
@@ -57,6 +67,7 @@ public enum AdminRole {
                 return r;
             }
         }
-        throw new IllegalArgumentException("Invalid admin role: '" + roleStr + "'. Allowed roles: ADMIN, MODERATOR, FINANCE");
+        throw new IllegalArgumentException(
+                "Invalid admin role: '" + roleStr + "'. Allowed roles: ADMIN, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE");
     }
 }

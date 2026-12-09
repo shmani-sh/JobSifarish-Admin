@@ -197,7 +197,8 @@ public class StaffAdminServiceImpl implements StaffAdminService {
         try {
             return AdminRole.fromString(role);
         } catch (IllegalArgumentException e) {
-            throw BusinessException.badRequest("Invalid staff role '" + role + "'. Allowed: ALL, ADMIN, MODERATOR, FINANCE");
+            throw BusinessException.badRequest(
+                    "Invalid staff role '" + role + "'. Allowed: ALL, ADMIN, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE");
         }
     }
 
@@ -221,7 +222,7 @@ public class StaffAdminServiceImpl implements StaffAdminService {
     }
 
     private static UserSummaryDTO toSummary(AdminUserModel a) {
-        Role mappedRole = a.getRole() != null ? Role.valueOf(a.getRole().name()) : Role.MODERATOR;
+        Role mappedRole = a.getRole() != null ? Role.valueOf(a.getRole().name()) : Role.SUPPORT;
         return UserSummaryDTO.builder()
                 .userId(HashIdUtil.encode(a.getAdminId()))
                 .numericId(a.getAdminId())
@@ -266,7 +267,7 @@ public class StaffAdminServiceImpl implements StaffAdminService {
                         .description(p.getDescription())
                         .build()).toList();
 
-        Role mappedRole = admin.getRole() != null ? Role.valueOf(admin.getRole().name()) : Role.MODERATOR;
+        Role mappedRole = admin.getRole() != null ? Role.valueOf(admin.getRole().name()) : Role.SUPPORT;
         return UserDetailDTO.builder()
                 .userId(HashIdUtil.encode(admin.getAdminId()))
                 .numericId(admin.getAdminId())

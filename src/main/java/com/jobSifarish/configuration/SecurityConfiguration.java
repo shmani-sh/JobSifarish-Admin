@@ -32,7 +32,8 @@ import java.util.List;
  * Deny-by-default security for the admin service:
  * <ul>
  *   <li>only login / token refresh are public;</li>
- *   <li>every other /api/admin/** call needs an admin-scoped JWT of an ADMIN or MODERATOR account,
+ *   <li>every other /api/admin/** call needs an admin-scoped JWT of an internal staff account
+ *       (ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE),
  *       with finer per-endpoint rules via {@code @PreAuthorize};</li>
  *   <li>anything that is not an admin API (old user-app paths, static pages, websockets) is refused;</li>
  *   <li>Swagger is reachable only when it is enabled ({@code SWAGGER_ENABLED=true}).</li>
@@ -103,7 +104,7 @@ public class SecurityConfiguration {
                     if (swaggerEnabled) {
                         auth.requestMatchers(SWAGGER_PATHS).permitAll();
                     }
-                    auth.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MODERATOR", "FINANCE");
+                    auth.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "FINANCE", "OPERATIONS", "SUPPORT", "COMPLIANCE");
                     auth.anyRequest().denyAll();
                 })
                 .addFilterBefore(ipRateLimitFilter, UsernamePasswordAuthenticationFilter.class)

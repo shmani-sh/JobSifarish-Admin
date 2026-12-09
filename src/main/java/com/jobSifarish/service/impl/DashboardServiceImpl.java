@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Platform KPIs computed with COUNT/SUM queries. Financial figures come from the same aggregates as the
- * payments overview, so the dashboard and the payments screen always agree. Moderators get no money figures.
+ * payments overview, so the dashboard and the payments screen always agree. Non-financial staff roles get no money figures.
  */
 @Service
 @RequiredArgsConstructor

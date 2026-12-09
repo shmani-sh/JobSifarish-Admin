@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import com.jobSifarish.security.annotation.admin.IsStaff;
+import com.jobSifarish.security.annotation.admin.IsSupport;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,7 +20,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/reports")
 @RequiredArgsConstructor
-@IsStaff
 @Tag(name = "Admin - Reports & Moderation", description = "Reported user profiles, discussion transcripts and moderation decisions")
 public class ReportController {
 
@@ -27,6 +27,7 @@ public class ReportController {
 
     @Operation(summary = "List user reports", description = "Status: ALL, ACTIVE, OPEN, UNDER_REVIEW, RESOLVED, WITHDRAWN, DISMISSED")
     @GetMapping
+    @IsSupport
     public ResponseEntity<ApiResponse<List<ReportSummaryDTO>>> getReports(
             @Parameter(description = "Keyword matching reporter/reported names, emails, comment or type") @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String status,
@@ -39,6 +40,7 @@ public class ReportController {
 
     @Operation(summary = "Get report dossier")
     @GetMapping("/{reportId}")
+    @IsSupport
     public ResponseEntity<ApiResponse<ReportDetailDTO>> getReportDetail(@PathVariable String reportId) {
         return ResponseEntity.ok(ApiResponse.success("Report details retrieved", reportService.getReportDetail(reportId)));
     }
@@ -46,6 +48,7 @@ public class ReportController {
     @Operation(summary = "Decide an ACTIVE report",
             description = "DISMISS, RESOLVE, WARN_USER (notifies the user) or SUSPEND_USER (blocks, logs out, cancels & refunds upcoming sessions).")
     @PatchMapping("/{reportId}/decision")
+    @IsStaff
     public ResponseEntity<ApiResponse<ReportDetailDTO>> decideReport(
             @PathVariable String reportId,
             @Valid @RequestBody ReportDecisionRequestDTO request) {

@@ -40,21 +40,41 @@ public class CurrentAdmin {
         return get().getRole() == AdminRole.FINANCE;
     }
 
+    public boolean isOperations() {
+        return get().getRole() == AdminRole.OPERATIONS;
+    }
+
+    public boolean isSupport() {
+        return get().getRole() == AdminRole.SUPPORT;
+    }
+
+    public boolean isCompliance() {
+        return get().getRole() == AdminRole.COMPLIANCE;
+    }
+
     public static boolean isStaff(AdminRole role) {
-        return role == AdminRole.ADMIN || role == AdminRole.MODERATOR || role == AdminRole.FINANCE;
+        return role == AdminRole.ADMIN
+                || role == AdminRole.FINANCE
+                || role == AdminRole.OPERATIONS
+                || role == AdminRole.SUPPORT
+                || role == AdminRole.COMPLIANCE;
     }
 
     public static boolean isStaff(Role role) {
-        return role == Role.ADMIN || role == Role.MODERATOR || role == Role.FINANCE;
+        return role == Role.ADMIN
+                || role == Role.FINANCE
+                || role == Role.OPERATIONS
+                || role == Role.SUPPORT
+                || role == Role.COMPLIANCE;
     }
 
     public static boolean isStaff(UserDetails details) {
         for (GrantedAuthority authority : details.getAuthorities()) {
             String name = authority.getAuthority();
-            if (AdminRole.ADMIN.getAuthority().equals(name)
-                    || AdminRole.MODERATOR.getAuthority().equals(name)
-                    || AdminRole.FINANCE.getAuthority().equals(name)) {
-                return true;
+            for (AdminRole adminRole : AdminRole.values()) {
+                if (adminRole.getAuthority().equals(name)) {
+                    return true;
+                }
             }
         }
         return false;

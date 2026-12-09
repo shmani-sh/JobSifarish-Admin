@@ -101,14 +101,16 @@ class SecurityRulesTest {
         StaffGuard guard = new StaffGuard(adminUserDAO, userDAO);
         AdminUserModel admin = adminUser(1, AdminRole.ADMIN);
         AdminUserModel otherAdmin = adminUser(2, AdminRole.ADMIN);
-        AdminUserModel moderator = adminUser(3, AdminRole.MODERATOR);
-        UserDO member = user(4, Role.USER);
-        UserDO legacyMod = user(5, Role.MODERATOR);
+        AdminUserModel operations = adminUser(3, AdminRole.OPERATIONS);
+        AdminUserModel compliance = adminUser(4, AdminRole.COMPLIANCE);
+        UserDO member = user(5, Role.USER);
+        UserDO legacyStaffUser = user(6, Role.OPERATIONS);
 
         assertThatThrownBy(() -> guard.assertCanModerate(admin, admin)).hasMessageContaining("own account");
-        assertThatThrownBy(() -> guard.assertCanModerate(moderator, otherAdmin)).hasMessageContaining("Only an administrator");
-        assertThatThrownBy(() -> guard.assertCanModerate(moderator, legacyMod)).hasMessageContaining("Only an administrator");
-        guard.assertCanModerate(moderator, member);
+        assertThatThrownBy(() -> guard.assertCanModerate(operations, otherAdmin)).hasMessageContaining("Only an administrator");
+        assertThatThrownBy(() -> guard.assertCanModerate(compliance, legacyStaffUser)).hasMessageContaining("Only an administrator");
+        guard.assertCanModerate(operations, member);
+        guard.assertCanModerate(compliance, member);
         guard.assertCanModerate(admin, otherAdmin);
         guard.assertCanModerate(admin, member);
 

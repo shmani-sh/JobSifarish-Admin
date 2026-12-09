@@ -104,7 +104,7 @@ class AllAdminApisAuditTest {
         counterStore.reset("rl:GENERAL:127.0.0.1");
 
         adminUser = ensureAdmin("audit.admin@test.local", AdminRole.ADMIN, true, false, false);
-        modUser = ensureAdmin("audit.mod@test.local", AdminRole.MODERATOR, true, false, false);
+        modUser = ensureAdmin("audit.mod@test.local", AdminRole.OPERATIONS, true, false, false);
 
         learner = ensureUser("audit.learner@test.local", "Audit Learner", Role.USER, false, false, false);
         mentor = ensureUser("audit.mentor@test.local", "Audit Mentor", Role.USER, true, false, false);
@@ -192,7 +192,7 @@ class AllAdminApisAuditTest {
                 .andExpect(status().isBadRequest());
 
         // Expired refresh token -> 401
-        AdminUserModel tempStaff = ensureAdmin("temp.refresh@test.local", AdminRole.MODERATOR, true, false, false);
+        AdminUserModel tempStaff = ensureAdmin("temp.refresh@test.local", AdminRole.OPERATIONS, true, false, false);
         adminRefreshTokenDAO.save(AdminRefreshTokenDO.builder()
                 .adminUser(tempStaff)
                 .token("expired-token-123")
@@ -217,7 +217,7 @@ class AllAdminApisAuditTest {
         }
 
         // Blocked admin presenting previously minted valid token -> rejected at JwtRequestFilter (401, not 403)
-        AdminUserModel willBlock = ensureAdmin("audit.willblock@test.local", AdminRole.MODERATOR, true, false, false);
+        AdminUserModel willBlock = ensureAdmin("audit.willblock@test.local", AdminRole.OPERATIONS, true, false, false);
         String willBlockJwt = loginData(willBlock.getEmailAddress(), PASS).path("authorizationToken").asText();
         AdminUserModel managedWillBlock = adminUserDAO.findById(willBlock.getAdminId()).orElseThrow();
         managedWillBlock.setUserBlocked(true);
@@ -228,7 +228,7 @@ class AllAdminApisAuditTest {
         // Login attempt lockout after 5 failures -> 6th attempt returns 429
         counterStore.reset("rl:AUTH:127.0.0.1");
         String lockEmail = "audit.locktest@test.local";
-        ensureAdmin(lockEmail, AdminRole.MODERATOR, true, false, false);
+        ensureAdmin(lockEmail, AdminRole.OPERATIONS, true, false, false);
         counterStore.reset("login-fail:" + lockEmail);
         for (int i = 0; i < 5; i++) {
             mvc.perform(post("/api/admin/auth/login")
@@ -245,7 +245,7 @@ class AllAdminApisAuditTest {
         // Logout revokes BOTH refresh token AND stateless JWT access token immediately!
         counterStore.reset("rl:AUTH:127.0.0.1");
         String logoutTargetEmail = "audit.logout@test.local";
-        ensureAdmin(logoutTargetEmail, AdminRole.MODERATOR, true, false, false);
+        ensureAdmin(logoutTargetEmail, AdminRole.OPERATIONS, true, false, false);
         JsonNode loTokens = loginData(logoutTargetEmail, PASS);
         String loJwt = loTokens.path("authorizationToken").asText();
         String loRefresh = loTokens.path("refreshToken").asText();
@@ -274,7 +274,7 @@ class AllAdminApisAuditTest {
                 .andExpect(status().isBadRequest());
 
         // Valid change-password revokes prior JWT immediately
-        AdminUserModel pwStaff = ensureAdmin("audit.pwrev@test.local", AdminRole.MODERATOR, true, false, false);
+        AdminUserModel pwStaff = ensureAdmin("audit.pwrev@test.local", AdminRole.OPERATIONS, true, false, false);
         String pwJwt = loginData(pwStaff.getEmailAddress(), PASS).path("authorizationToken").asText();
         mvc.perform(post("/api/admin/auth/change-password").header("Authorization", "Bearer " + pwJwt)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -287,7 +287,7 @@ class AllAdminApisAuditTest {
         counterStore.reset("rl:AUTH:127.0.0.1");
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + modJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"X\",\"email\":\"modtry@test.local\",\"password\":\"" + PASS + "\",\"role\":\"MODERATOR\"}"))
+                        .content("{\"fullName\":\"X\",\"email\":\"modtry@test.local\",\"password\":\"" + PASS + "\",\"role\":\"OPERATIONS\"}"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -341,9 +341,9 @@ class AllAdminApisAuditTest {
                 .andExpect(jsonPath("$.data.isBlocked").value(false));
         mvc.perform(patch("/api/admin/staff/" + finAdminId + "/role").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\":\"MODERATOR\",\"remarks\":\"Rotated team\"}"))
+                        .content("{\"role\":\"OPERATIONS\",\"remarks\":\"Rotated team\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.role").value("MODERATOR"));
+                .andExpect(jsonPath("$.data.role").value("OPERATIONS"));
         // Self-moderation on staff endpoints is blocked (403)
         mvc.perform(patch("/api/admin/staff/" + adminUser.getAdminId() + "/status").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -356,16 +356,16 @@ class AllAdminApisAuditTest {
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Created Staff\",\"email\":\"created.staff@test.local\",\"password\":\"" + PASS + "\",\"phoneNumber\":\"+919900001122\",\"employeeCode\":\"EMP-001\",\"role\":\"MODERATOR\"}"))
+                        .content("{\"fullName\":\"Created Staff\",\"email\":\"created.staff@test.local\",\"password\":\"" + PASS + "\",\"phoneNumber\":\"+919900001122\",\"employeeCode\":\"EMP-001\",\"role\":\"OPERATIONS\"}"))
                 .andExpect(status().isCreated());
         // Duplicate phone & case-insensitive employeeCode -> 409
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Dup Phone\",\"email\":\"dupphone@test.local\",\"password\":\"" + PASS + "\",\"phoneNumber\":\"+919900001122\",\"role\":\"MODERATOR\"}"))
+                        .content("{\"fullName\":\"Dup Phone\",\"email\":\"dupphone@test.local\",\"password\":\"" + PASS + "\",\"phoneNumber\":\"+919900001122\",\"role\":\"OPERATIONS\"}"))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/admin/auth/signup").header("Authorization", "Bearer " + newJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Dup Code\",\"email\":\"dupcode@test.local\",\"password\":\"" + PASS + "\",\"employeeCode\":\"emp-001\",\"role\":\"MODERATOR\"}"))
+                        .content("{\"fullName\":\"Dup Code\",\"email\":\"dupcode@test.local\",\"password\":\"" + PASS + "\",\"employeeCode\":\"emp-001\",\"role\":\"OPERATIONS\"}"))
                 .andExpect(status().isConflict());
 
         // Self profile GET & PUT
@@ -466,7 +466,7 @@ class AllAdminApisAuditTest {
         mvc.perform(get("/api/admin/platform-users/" + learner.getEmailAddress().toUpperCase()).header("Authorization", "Bearer " + adminJwt))
                 .andExpect(status().isOk());
 
-        // Moderator cannot block legacy ADMIN UserDO or delete/restore any user
+        // OPERATIONS cannot block legacy ADMIN UserDO or delete/restore any user
         mvc.perform(patch("/api/admin/platform-users/" + legacyAdminEncId + "/status")
                         .header("Authorization", "Bearer " + modJwt)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -478,7 +478,7 @@ class AllAdminApisAuditTest {
                         .content("{\"isDeleted\":true,\"remarks\":\"mod delete attempt\"}"))
                 .andExpect(status().isForbidden());
 
-        // Block & unblock by moderator on normal user works
+        // Block & unblock by OPERATIONS on normal user works
         mvc.perform(patch("/api/admin/platform-users/" + learnerEncId + "/status")
                         .header("Authorization", "Bearer " + modJwt)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -738,7 +738,7 @@ class AllAdminApisAuditTest {
         mvc.perform(get("/api/admin/disputes/counts").header("Authorization", "Bearer " + modJwt))
                 .andExpect(status().isOk());
 
-        // Dashboard metrics: ADMIN sees money fields, MODERATOR does not
+        // Dashboard metrics: ADMIN sees money fields, OPERATIONS does not
         mvc.perform(get("/api/admin/dashboard/metrics").header("Authorization", "Bearer " + adminJwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.grossTransactionVolume").exists());
@@ -798,7 +798,7 @@ class AllAdminApisAuditTest {
         mvc.perform(patch("/api/admin/mentor/verifications/" + req1Enc).header("Authorization", "Bearer " + modJwt)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"isApproved\":false,\"remarks\":\"nope\"}"))
                 .andExpect(status().isConflict());
-        // Revoke: moderator -> 403, admin -> 200
+        // Revoke: OPERATIONS -> 403, admin -> 200
         mvc.perform(post("/api/admin/mentor/verifications/" + req1Enc + "/revoke").header("Authorization", "Bearer " + modJwt)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"remarks\":\"mod\"}"))
                 .andExpect(status().isForbidden());
@@ -954,7 +954,7 @@ class AllAdminApisAuditTest {
 
         String mentorEnc = HashIdUtil.encode(mentor.getUserId());
 
-        // Moderator blocked on payment routes
+        // OPERATIONS blocked on payment routes
         mvc.perform(get("/api/admin/payment/transactions").header("Authorization", "Bearer " + modJwt))
                 .andExpect(status().isForbidden());
 

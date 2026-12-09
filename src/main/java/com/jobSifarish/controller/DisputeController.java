@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import com.jobSifarish.security.annotation.admin.IsStaff;
+import com.jobSifarish.security.annotation.admin.IsSupport;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/disputes")
 @RequiredArgsConstructor
-@IsStaff
+@IsSupport
 @Tag(name = "Admin - Dispute Queue", description = "All raised issues in one place: user reports, job reports and session payment disputes")
 public class DisputeController {
 

@@ -8,7 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Internal platform employees ({@code ADMIN}, {@code MODERATOR}, {@code FINANCE}) stored in {@code public.admin_user_model}.
+ * Internal platform employees ({@code ADMIN}, {@code FINANCE}, {@code OPERATIONS}, {@code SUPPORT}, {@code COMPLIANCE})
+ * stored in {@code public.admin_user_model}.
  * Strictly contains official/HR employee attributes, education history, and prior professional history.
  * Platform customers ({@code USER}, {@code RECRUITER}) remain in {@code public.userdo}.
  */

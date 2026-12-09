@@ -6,6 +6,7 @@ import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.security.annotation.admin.IsAdmin;
 import com.jobSifarish.security.annotation.admin.IsAnyStaff;
 import com.jobSifarish.security.annotation.admin.IsStaff;
+import com.jobSifarish.security.annotation.admin.IsSupport;
 import com.jobSifarish.service.AdminAuthService;
 import com.jobSifarish.service.UserAdminService;
 import com.jobSifarish.user.dto.LoginRequest;
@@ -33,7 +34,8 @@ public class UserController {
 
     // ---------------------------------------------------------------- authentication
 
-    @Operation(summary = "Staff login", description = "ADMIN / MODERATOR / FINANCE accounts only (public.admin_user_model). Locked for 15 minutes after 5 failed attempts.")
+    @Operation(summary = "Staff login",
+            description = "Internal staff accounts only (ADMIN, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE in public.admin_user_model). Locked for 15 minutes after 5 failed attempts.")
     @PostMapping("/auth/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Login successful", authService.login(request)));
@@ -62,7 +64,7 @@ public class UserController {
     }
 
     @Operation(summary = "Create a staff account (ADMIN only)",
-            description = "Creates an ADMIN, MODERATOR or FINANCE account in public.admin_user_model. Not public: requires an authenticated administrator.")
+            description = "Creates an ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE account in public.admin_user_model. Not public: requires an authenticated administrator.")
     @PostMapping("/auth/signup")
     @IsAdmin
     public ResponseEntity<ApiResponse<UserSummaryDTO>> createStaffAccount(@Valid @RequestBody SignupRequestDTO request) {
@@ -89,9 +91,9 @@ public class UserController {
     // ---------------------------------------------------------------- directory
 
     @Operation(summary = "Search the user directory",
-            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, MODERATOR, FINANCE, ADMIN.")
+            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE, ADMIN.")
     @GetMapping("/platform-users")
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
             @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "ALL") String role,
@@ -108,14 +110,14 @@ public class UserController {
 
     @Operation(summary = "View a user's 360° profile")
     @GetMapping("/platform-users/{userId}")
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(@PathVariable String userId) {
         return ResponseEntity.ok(ApiResponse.success("User profile retrieved", userService.getUserDetail(userId)));
     }
 
     // ---------------------------------------------------------------- moderation
 
-    @Operation(summary = "Block / unblock (moderators) or delete / restore (admins) an account",
+    @Operation(summary = "Block / unblock (OPERATIONS / COMPLIANCE / ADMIN) or delete / restore (ADMIN) an account",
             description = "Blocking logs the user out everywhere and cancels + refunds their upcoming sessions. Remarks required.")
     @PatchMapping("/platform-users/{userId}/status")
     @IsStaff
@@ -157,7 +159,7 @@ public class UserController {
 
     @Operation(summary = "View cancellation strike history & active cooldown for a user")
     @GetMapping("/platform-users/{userId}/strikes")
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<UserStrikeSummaryDTO>> getUserStrikes(
             @PathVariable String userId,
             @RequestParam(defaultValue = "1") int pageNo,

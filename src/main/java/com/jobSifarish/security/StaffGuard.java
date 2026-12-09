@@ -13,10 +13,10 @@ import org.springframework.stereotype.Component;
 import java.util.Objects;
 
 /**
- * Rules for actions taken by admin/moderator staff on accounts:
+ * Rules for actions taken by internal staff on accounts:
  * <ul>
  *   <li>nobody can block, delete, demote or edit the role of their own account;</li>
- *   <li>moderators can only act on regular platform accounts, never on admins/moderators;</li>
+ *   <li>non-ADMIN staff can only act on regular platform accounts, never on internal staff accounts;</li>
  *   <li>the last active ADMIN in {@code public.admin_user_model} can never be blocked, deleted or demoted.</li>
  * </ul>
  */

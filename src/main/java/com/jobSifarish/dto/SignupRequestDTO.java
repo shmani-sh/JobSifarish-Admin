@@ -12,7 +12,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @ToString(exclude = "password")
-@Schema(description = "Internal admin/moderator/finance account provisioning (ADMIN only)")
+@Schema(description = "Internal staff account provisioning (ADMIN only)")
 public class SignupRequestDTO {
 
     @NotBlank(message = "Full name is required")
@@ -32,8 +32,8 @@ public class SignupRequestDTO {
     @Size(max = 20, message = "Phone number cannot exceed 20 characters")
     private String phoneNumber;
 
-    @NotNull(message = "Role is required: ADMIN, MODERATOR or FINANCE")
-    @Schema(description = "ADMIN, MODERATOR or FINANCE", example = "MODERATOR")
+    @NotNull(message = "Role is required: ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE")
+    @Schema(description = "ADMIN, FINANCE, OPERATIONS, SUPPORT, or COMPLIANCE", example = "OPERATIONS")
     private Role role;
 
     @Size(max = 50)

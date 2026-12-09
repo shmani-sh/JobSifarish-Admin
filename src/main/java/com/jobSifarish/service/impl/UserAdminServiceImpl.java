@@ -327,7 +327,7 @@ public class UserAdminServiceImpl implements UserAdminService {
         List<ExperienceDTO> experiences = admin.getProfessionalDetails() == null ? List.of() :
                 admin.getProfessionalDetails().stream().map(UserAdminServiceImpl::toAdminExperienceDTO).toList();
 
-        Role mappedRole = admin.getRole() != null ? Role.valueOf(admin.getRole().name()) : Role.MODERATOR;
+        Role mappedRole = admin.getRole() != null ? Role.valueOf(admin.getRole().name()) : Role.SUPPORT;
         return UserDetailDTO.builder()
                 .userId(HashIdUtil.encode(admin.getAdminId()))
                 .numericId(admin.getAdminId())
@@ -488,7 +488,8 @@ public class UserAdminServiceImpl implements UserAdminService {
     private static Role parseRole(String role) {
         if (role == null || role.isBlank() || "ALL".equalsIgnoreCase(role.trim())) return null;
         if (!Role.isValidRole(role)) {
-            throw BusinessException.badRequest("Invalid role '" + role + "'. Allowed: ALL, USER, RECRUITER, MODERATOR, FINANCE, ADMIN");
+            throw BusinessException.badRequest(
+                    "Invalid role '" + role + "'. Allowed: ALL, USER, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE, ADMIN");
         }
         return Role.fromString(role);
     }

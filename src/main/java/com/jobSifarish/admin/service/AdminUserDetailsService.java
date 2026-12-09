@@ -18,7 +18,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Loads internal admin/moderator accounts strictly from {@code public.admin_user_model}.
+ * Loads internal staff accounts strictly from {@code public.admin_user_model}.
  */
 @Service
 @Primary
@@ -36,7 +36,7 @@ public class AdminUserDetailsService implements UserDetailsService {
 
         accountValidator.validateAdminStatus(adminUser);
 
-        AdminRole role = adminUser.getRole() != null ? adminUser.getRole() : AdminRole.MODERATOR;
+        AdminRole role = adminUser.getRole() != null ? adminUser.getRole() : AdminRole.SUPPORT;
         List<GrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(role.getAuthority()));
         return new AdminUserDetails(adminUser, authorities);
     }

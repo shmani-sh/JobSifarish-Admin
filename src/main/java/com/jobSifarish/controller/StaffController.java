@@ -28,7 +28,7 @@ public class StaffController {
     private final StaffAdminService staffService;
 
     @Operation(summary = "List internal staff accounts (ADMIN only)",
-            description = "Status: ALL, ACTIVE, BLOCKED, INACTIVE, DELETED. Role: ALL, ADMIN, MODERATOR, FINANCE.")
+            description = "Status: ALL, ACTIVE, BLOCKED, INACTIVE, DELETED. Role: ALL, ADMIN, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE.")
     @GetMapping
     public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> listStaff(
             @RequestParam(required = false) String query,
@@ -58,7 +58,7 @@ public class StaffController {
     }
 
     @Operation(summary = "Change a staff account's role (ADMIN only)",
-            description = "Updates role between ADMIN, MODERATOR, and FINANCE, and revokes active tokens. Self-edit and demoting the last active ADMIN are blocked.")
+            description = "Updates role between ADMIN, FINANCE, OPERATIONS, SUPPORT, and COMPLIANCE, and revokes active tokens. Self-edit and demoting the last active ADMIN are blocked.")
     @PatchMapping("/{staffId}/role")
     public ResponseEntity<ApiResponse<UserDetailDTO>> updateStaffRole(
             @PathVariable String staffId,

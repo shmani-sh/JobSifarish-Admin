@@ -7,8 +7,10 @@ public enum Role {
     USER("Standard User"),
     ADMIN("System Administrator"),
     RECRUITER("Corporate Recruiter"),
-    MODERATOR("Content Moderator"),
-    FINANCE("Finance Manager");
+    FINANCE("Finance Manager"),
+    OPERATIONS("Operations Manager"),
+    SUPPORT("Customer Support"),
+    COMPLIANCE("Compliance & Safety Officer");
 
     private final String description;
 
@@ -45,18 +47,26 @@ public enum Role {
         return this == RECRUITER;
     }
 
-    public boolean isModerator() {
-        return this == MODERATOR;
-    }
-
     public boolean isFinance() {
         return this == FINANCE;
+    }
+
+    public boolean isOperations() {
+        return this == OPERATIONS;
+    }
+
+    public boolean isSupport() {
+        return this == SUPPORT;
+    }
+
+    public boolean isCompliance() {
+        return this == COMPLIANCE;
     }
 
     /**
      * Case-insensitive factory method that parses role strings,
      * cleanly tolerating any legacy "ROLE_" prefix if passed.
-     * Examples: "USER", "ROLE_USER", "admin", "ROLE_ADMIN", "finance", "ROLE_FINANCE".
+     * Examples: "USER", "ROLE_USER", "admin", "ROLE_ADMIN", "finance", "operations", "support", "compliance".
      */
     @JsonCreator
     public static Role fromString(String roleStr) {
@@ -74,7 +84,8 @@ public enum Role {
             }
         }
 
-        throw new IllegalArgumentException("Invalid user role: '" + roleStr + "'. Allowed roles: USER, ADMIN, RECRUITER, MODERATOR, FINANCE");
+        throw new IllegalArgumentException(
+                "Invalid user role: '" + roleStr + "'. Allowed roles: USER, ADMIN, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE");
     }
 
     /**
