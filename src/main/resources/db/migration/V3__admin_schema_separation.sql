@@ -93,39 +93,99 @@ CREATE INDEX IF NOT EXISTS idx_admin_refresh_admin ON public.admin_refresh_token
 
 -- 6. Copy legacy ADMIN / MODERATOR rows from public.userdo if present
 DO $$
+DECLARE
+    v_seq TEXT;
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'userdo') THEN
+        v_seq := pg_get_serial_sequence('public.admin_user_model', 'admin_id');
+        IF v_seq IS NOT NULL THEN
+            PERFORM setval(
+                v_seq,
+                GREATEST(
+                    COALESCE((SELECT MAX(admin_id) FROM public.admin_user_model), 1),
+                    COALESCE((SELECT MAX(user_id) FROM public.userdo), 1)
+                ),
+                TRUE
+            );
+        END IF;
+
+        WITH unique_emails AS (
+            SELECT DISTINCT ON (LOWER(TRIM(u.email_address)))
+                u.user_id,
+                LOWER(TRIM(u.email_address)) AS email_address,
+                COALESCE(NULLIF(TRIM(u.full_name), ''), TRIM(u.email_address)) AS full_name,
+                NULLIF(TRIM(u.mobile_number), '') AS raw_mobile,
+                COALESCE(u.password, '') AS password,
+                CASE
+                    WHEN UPPER(REPLACE(u.user_role, 'ROLE_', '')) = 'MODERATOR' THEN 'MODERATOR'
+                    ELSE 'ADMIN'
+                END AS role,
+                u.job_profile_name AS designation,
+                u.profile_image_url,
+                COALESCE(u.is_email_verified, TRUE) AS is_active,
+                COALESCE(u.is_user_blocked, FALSE) AS is_user_blocked,
+                COALESCE(u.is_deleted, FALSE) AS is_deleted,
+                u.deleted_at,
+                u.last_login_at,
+                COALESCE(u.created_at, (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT) AS created_at
+            FROM public.userdo u
+            WHERE UPPER(REPLACE(u.user_role, 'ROLE_', '')) IN ('ADMIN', 'MODERATOR')
+              AND u.email_address IS NOT NULL
+              AND TRIM(u.email_address) <> ''
+            ORDER BY LOWER(TRIM(u.email_address)), u.user_id
+        ),
+        deduped AS (
+            SELECT
+                ue.*,
+                CASE
+                    WHEN ue.raw_mobile IS NULL THEN NULL
+                    WHEN ROW_NUMBER() OVER (PARTITION BY ue.raw_mobile ORDER BY ue.user_id) > 1 THEN NULL
+                    WHEN EXISTS (
+                        SELECT 1 FROM public.admin_user_model existing
+                        WHERE existing.mobile_number = ue.raw_mobile
+                    ) THEN NULL
+                    ELSE ue.raw_mobile
+                END AS safe_mobile
+            FROM unique_emails ue
+        )
         INSERT INTO public.admin_user_model (
             admin_id, email_address, full_name, mobile_number, password, role,
             designation, profile_image_url, is_active, is_user_blocked, is_deleted,
             deleted_at, last_login_at, created_at
         )
         SELECT
-            u.user_id,
-            LOWER(TRIM(u.email_address)),
-            COALESCE(NULLIF(TRIM(u.full_name), ''), u.email_address),
-            NULLIF(TRIM(u.mobile_number), ''),
-            COALESCE(u.password, ''),
             CASE
-                WHEN UPPER(REPLACE(u.user_role, 'ROLE_', '')) = 'MODERATOR' THEN 'MODERATOR'
-                ELSE 'ADMIN'
+                WHEN EXISTS (SELECT 1 FROM public.admin_user_model existing WHERE existing.admin_id = d.user_id)
+                     AND v_seq IS NOT NULL
+                THEN nextval(v_seq)
+                ELSE d.user_id
             END,
-            u.job_profile_name,
-            u.profile_image_url,
-            COALESCE(u.is_email_verified, TRUE),
-            COALESCE(u.is_user_blocked, FALSE),
-            COALESCE(u.is_deleted, FALSE),
-            u.deleted_at,
-            u.last_login_at,
-            COALESCE(u.created_at, (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT)
-        FROM public.userdo u
-        WHERE UPPER(REPLACE(u.user_role, 'ROLE_', '')) IN ('ADMIN', 'MODERATOR')
-        ON CONFLICT (email_address) DO NOTHING;
+            d.email_address,
+            d.full_name,
+            d.safe_mobile,
+            d.password,
+            d.role,
+            d.designation,
+            d.profile_image_url,
+            d.is_active,
+            d.is_user_blocked,
+            d.is_deleted,
+            d.deleted_at,
+            d.last_login_at,
+            d.created_at
+        FROM deduped d
+        WHERE NOT EXISTS (
+            SELECT 1 FROM public.admin_user_model existing
+            WHERE LOWER(existing.email_address) = d.email_address
+        )
+        ON CONFLICT DO NOTHING;
 
-        PERFORM setval(
-            pg_get_serial_sequence('public.admin_user_model', 'admin_id'),
-            COALESCE((SELECT MAX(admin_id) FROM public.admin_user_model), 1),
-            EXISTS (SELECT 1 FROM public.admin_user_model)
-        );
+        IF v_seq IS NOT NULL THEN
+            PERFORM setval(
+                v_seq,
+                COALESCE((SELECT MAX(admin_id) FROM public.admin_user_model), 1),
+                EXISTS (SELECT 1 FROM public.admin_user_model)
+            );
+        END IF;
     END IF;
 END $$;
