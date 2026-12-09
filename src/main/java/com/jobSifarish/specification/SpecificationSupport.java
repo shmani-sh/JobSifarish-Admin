@@ -14,7 +14,7 @@ import java.util.Locale;
  * when its filter value is absent. Spring Data treats a {@code null} specification as "no restriction",
  * so {@code Specification.allOf(a, b, c)} only applies the filters that were actually supplied.</p>
  */
-final class SpecificationSupport {
+public final class SpecificationSupport {
 
     private static final char ESCAPE = '\\';
 
@@ -44,7 +44,7 @@ final class SpecificationSupport {
 
     /** OR of case-insensitive "contains" matches: true when any of the columns contains the keyword. */
     @SafeVarargs
-    static Predicate anyContainsIgnoreCase(CriteriaBuilder cb, String keyword, Expression<String>... fields) {
+    public static Predicate anyContainsIgnoreCase(CriteriaBuilder cb, String keyword, Expression<String>... fields) {
         String pattern = containsPattern(keyword);
         return cb.or(Arrays.stream(fields)
                 .map(field -> cb.like(cb.lower(field), pattern, ESCAPE))

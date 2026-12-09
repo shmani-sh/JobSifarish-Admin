@@ -1,7 +1,8 @@
 package com.jobSifarish.filters;
 
+import com.jobSifarish.admin.service.AdminUserDetailsService;
+import com.jobSifarish.security.AdminUserDetails;
 import com.jobSifarish.security.CurrentAdmin;
-import com.jobSifarish.user.service.MyUserDetailService;
 import com.jobSifarish.util.JwtUtils;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -21,9 +22,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Authenticates requests carrying an admin-scoped JWT.
- * The user record (role, blocked, deleted) is re-read on every request, so blocking or demoting
- * an admin takes effect immediately instead of when the token expires.
+ * Authenticates requests carrying an admin-scoped JWT against {@code public.admin_user_model}.
+ * The admin record (role, active, blocked, deleted, tokenVersion) is re-read on every request, so blocking,
+ * demoting, logging out, or changing password invalidates active tokens immediately.
  */
 @Slf4j
 @Component
@@ -31,7 +32,7 @@ import java.io.IOException;
 public class JwtRequestFilter extends OncePerRequestFilter {
 
 	private final JwtUtils jwtUtils;
-	private final MyUserDetailService userDetailService;
+	private final AdminUserDetailsService adminUserDetailsService;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -46,8 +47,12 @@ public class JwtRequestFilter extends OncePerRequestFilter {
 				if (!jwtUtils.isAdminToken(claims)) {
 					log.warn("Rejected non-admin token on {}", request.getRequestURI());
 				} else {
-					var userDetails = userDetailService.loadUserByUsername(claims.getSubject());
-					if (CurrentAdmin.isStaff(userDetails)) {
+					var userDetails = adminUserDetailsService.loadUserByUsername(claims.getSubject());
+					Long tokenVersion = jwtUtils.getTokenVersion(claims);
+					if (userDetails instanceof AdminUserDetails adminDetails
+							&& (tokenVersion == null || tokenVersion != adminDetails.getAdminUserModel().getTokenVersion())) {
+						log.warn("Rejected revoked/stale JWT (tokenVersion mismatch) for {}", claims.getSubject());
+					} else if (CurrentAdmin.isStaff(userDetails)) {
 						var authentication = new UsernamePasswordAuthenticationToken(
 								userDetails, null, userDetails.getAuthorities());
 						authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -61,7 +66,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
 			} catch (JwtException | IllegalArgumentException e) {
 				log.warn("Invalid JWT on {}: {}", request.getRequestURI(), e.getMessage());
 			} catch (RuntimeException e) {
-				// unknown / blocked / deleted / unverified account -> stay anonymous, entry point returns 401
+				// unknown / blocked / deleted / inactive account -> stay anonymous, entry point returns 401
 				log.warn("JWT account rejected on {}: {}", request.getRequestURI(), e.getMessage());
 			}
 		}

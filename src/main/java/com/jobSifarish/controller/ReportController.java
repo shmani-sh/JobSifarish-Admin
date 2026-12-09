@@ -25,7 +25,7 @@ public class ReportController {
 
     private final ReportModerationService reportService;
 
-    @Operation(summary = "List user reports", description = "Status: ALL, ACTIVE, RESOLVED, WITHDRAWN, DISMISSED")
+    @Operation(summary = "List user reports", description = "Status: ALL, ACTIVE, OPEN, UNDER_REVIEW, RESOLVED, WITHDRAWN, DISMISSED")
     @GetMapping
     public ResponseEntity<ApiResponse<List<ReportSummaryDTO>>> getReports(
             @Parameter(description = "Keyword matching reporter/reported names, emails, comment or type") @RequestParam(required = false) String query,

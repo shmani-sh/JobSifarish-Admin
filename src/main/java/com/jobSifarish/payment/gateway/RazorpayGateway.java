@@ -85,6 +85,34 @@ public class RazorpayGateway implements PaymentGateway {
         }
     }
 
+    @Override
+    public java.util.Optional<GatewayCharges> fetchCharges(String transactionId) {
+        if (client == null || transactionId == null || transactionId.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            Payment fetched = client.payments.fetch(transactionId.trim());
+            return chargesFrom(fetched != null ? fetched.toJson() : null);
+        } catch (RazorpayException e) {
+            String message = e.getMessage() != null ? e.getMessage() : "";
+            if (message.contains("BAD_REQUEST_ERROR") || message.contains("does not exist")) {
+                return java.util.Optional.empty();
+            }
+            throw new IllegalStateException("Razorpay fee lookup failed for " + transactionId + ": " + message, e);
+        }
+    }
+
+    static java.util.Optional<GatewayCharges> chargesFrom(JSONObject payment) {
+        if (payment == null || !payment.has("fee") || payment.isNull("fee")) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new GatewayCharges(
+                payment.optLong("fee", 0L),
+                payment.isNull("tax") ? 0L : payment.optLong("tax", 0L),
+                payment.optString("method", null),
+                payment.optBoolean("international", false)));
+    }
+
     private GatewayRefund toRefund(Refund refund) {
         JSONObject json = refund.toJson();
         return new GatewayRefund(json.optString("id"), json.optString("status"), json.optLong("amount"));

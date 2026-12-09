@@ -1,6 +1,7 @@
 package com.jobSifarish.configuration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobSifarish.admin.service.AdminUserDetailsService;
 import com.jobSifarish.dto.response.ApiResponse;
 import com.jobSifarish.filters.IpRateLimitFilter;
 import com.jobSifarish.filters.JwtRequestFilter;
@@ -10,7 +11,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -62,8 +64,18 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
-        return authConfig.getAuthenticationManager();
+    public DaoAuthenticationProvider authenticationProvider(
+            AdminUserDetailsService adminUserDetailsService,
+            PasswordEncoder passwordEncoder) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(adminUserDetailsService);
+        provider.setPasswordEncoder(passwordEncoder);
+        return provider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(DaoAuthenticationProvider authenticationProvider) {
+        return new ProviderManager(authenticationProvider);
     }
 
     @Bean
@@ -91,7 +103,7 @@ public class SecurityConfiguration {
                     if (swaggerEnabled) {
                         auth.requestMatchers(SWAGGER_PATHS).permitAll();
                     }
-                    auth.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MODERATOR");
+                    auth.requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MODERATOR", "FINANCE");
                     auth.anyRequest().denyAll();
                 })
                 .addFilterBefore(ipRateLimitFilter, UsernamePasswordAuthenticationFilter.class)

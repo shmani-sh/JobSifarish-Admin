@@ -73,4 +73,16 @@ public interface PaymentDAO extends JpaRepository<PaymentDO, Long>, JpaSpecifica
 			"coalesce(sum(coalesce(p.refundAmount, p.paymentAmount)), 0) as amount from PaymentDO p " +
 			"where p.paymentReceivingStatus in ('REFUNDED_TO_LEARNER', 'REFUND_PENDING', 'REFUND_FAILED') group by p.paymentReceivingStatus")
 	List<RefundTotals> refundTotals();
+
+	List<PaymentDO> findByDisputeStatus(String disputeStatus);
+
+	@Query("from PaymentDO pd where pd.gatewayFeeCheckedAt is null and pd.transactionId is not null " +
+			"and pd.paymentAmount > 0 and upper(pd.paymentStatus) in ('SUCCESS', 'CAPTURED', 'PAID', 'COMPLETED', 'REFUND_INITIATED', 'REFUNDED') " +
+			"order by pd.paymentId desc")
+	List<PaymentDO> findPaidPaymentsWithoutFeeCheck(Pageable pageable);
+
+	@Query("from PaymentDO pd where pd.transactionId is not null and pd.paymentAmount > 0 " +
+			"and upper(pd.paymentStatus) in ('SUCCESS', 'CAPTURED', 'PAID', 'COMPLETED', 'REFUND_INITIATED', 'REFUNDED') " +
+			"and pd.paymentTime >= :fromTime and pd.paymentTime <= :toTime order by pd.paymentTime")
+	List<PaymentDO> findPaidPaymentsBetween(@Param("fromTime") Long fromTime, @Param("toTime") Long toTime);
 }

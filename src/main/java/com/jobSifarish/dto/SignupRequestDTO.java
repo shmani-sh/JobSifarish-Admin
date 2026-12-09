@@ -5,14 +5,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
-/** Creation of an internal staff account by an already authenticated administrator. */
+/** Creation of an internal employee account in {@code public.admin_user_model} by an authenticated administrator. */
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @ToString(exclude = "password")
-@Schema(description = "Staff account provisioning (ADMIN only)")
+@Schema(description = "Internal admin/moderator/finance account provisioning (ADMIN only)")
 public class SignupRequestDTO {
 
     @NotBlank(message = "Full name is required")
@@ -32,7 +32,26 @@ public class SignupRequestDTO {
     @Size(max = 20, message = "Phone number cannot exceed 20 characters")
     private String phoneNumber;
 
-    @NotNull(message = "Role is required: ADMIN or MODERATOR")
-    @Schema(description = "ADMIN or MODERATOR", example = "MODERATOR")
+    @NotNull(message = "Role is required: ADMIN, MODERATOR or FINANCE")
+    @Schema(description = "ADMIN, MODERATOR or FINANCE", example = "MODERATOR")
     private Role role;
+
+    @Size(max = 50)
+    private String employeeCode;
+
+    @Size(max = 100)
+    private String department;
+
+    @Size(max = 150)
+    private String designation;
+
+    @Size(max = 50)
+    private String employmentType;
+
+    @Size(max = 150)
+    private String workLocation;
+
+    public void setEmail(String email) {
+        this.email = email == null ? null : email.trim();
+    }
 }

@@ -15,7 +15,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@Schema(description = "Comprehensive 360-degree normal user profile details for administrative inspection")
+@Schema(description = "Comprehensive 360-degree user or internal admin profile details")
 public class UserDetailDTO {
 
     @Schema(description = "Encrypted 36-char user UUID", example = "413e1144-8846-52bb-b1da-58479ba54321")
@@ -33,8 +33,29 @@ public class UserDetailDTO {
     @Schema(description = "Phone number", example = "+91 9876543210")
     private String phoneNumber;
 
-    @Schema(description = "Assigned user role (USER, RECRUITER, MODERATOR)", example = "USER")
+    @Schema(description = "Assigned user role (USER, RECRUITER, MODERATOR, FINANCE, ADMIN)", example = "USER")
     private Role role;
+
+    @Schema(description = "Employee code (internal admin accounts only)")
+    private String employeeCode;
+
+    @Schema(description = "Department (internal admin accounts only)")
+    private String department;
+
+    @Schema(description = "Designation (internal admin accounts only)")
+    private String designation;
+
+    @Schema(description = "Employment type (internal admin accounts only)")
+    private String employmentType;
+
+    @Schema(description = "Employment status (internal admin accounts only)")
+    private String employmentStatus;
+
+    @Schema(description = "Work location (internal admin accounts only)")
+    private String workLocation;
+
+    @Schema(description = "Joining date in epoch milliseconds (internal admin accounts only)")
+    private Long joiningDate;
 
     @Schema(description = "Profile image avatar URL")
     private String profileImageUrl;
@@ -136,11 +157,11 @@ public class UserDetailDTO {
     @Builder.Default
     private List<SkillDTO> skills = Collections.emptyList();
 
-    @Schema(description = "User education history")
+    @Schema(description = "Education history")
     @Builder.Default
     private List<EducationDTO> educations = Collections.emptyList();
 
-    @Schema(description = "User work experience history")
+    @Schema(description = "Work experience history")
     @Builder.Default
     private List<ExperienceDTO> experiences = Collections.emptyList();
 
@@ -167,4 +188,7 @@ public class UserDetailDTO {
 
     @Schema(description = "Account registration timestamp in epoch milliseconds")
     private Long createdAt;
+
+    @Schema(description = "Last successful login timestamp in epoch milliseconds")
+    private Long lastLoginAt;
 }

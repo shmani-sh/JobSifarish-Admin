@@ -5,7 +5,6 @@ import com.jobSifarish.user.entity.SkillSetDO;
 import com.jobSifarish.user.entity.UserDO;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.SQLRestriction;
 
 import java.util.List;
 
@@ -18,7 +17,6 @@ import java.util.List;
         @Index(name = "idx_job_location", columnList = "location"),
         @Index(name = "idx_job_company", columnList = "companyName")
 })
-@SQLRestriction("status != 'DELETED'")
 @Getter
 @Setter
 @Builder

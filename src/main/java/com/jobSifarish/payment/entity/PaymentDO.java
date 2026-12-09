@@ -117,6 +117,13 @@ public class PaymentDO {
     @Column(name = "dispute_reason", length = 1000)
     private String disputeReason;
 
+    @Column(name = "dispute_raised_at")
+    private Long disputeRaisedAt;
+
+    /** Set once when a dispute waits too long and admins are alerted. */
+    @Column(name = "dispute_escalated_at")
+    private Long disputeEscalatedAt;
+
     // --- REFUNDS (issued through the payment gateway) ---
 
     @Column(name = "refund_id", length = 100)
@@ -151,6 +158,23 @@ public class PaymentDO {
 
     @Column(name = "cancelled_by_role", length = 30)
     private String cancelledByRole;
+
+    // --- ACTUAL GATEWAY FEE ---
+
+    @Column(name = "gateway_fee_actual")
+    private Double gatewayFeeActual;
+
+    @Column(name = "gateway_tax_actual")
+    private Double gatewayTaxActual;
+
+    @Column(name = "payment_method", length = 30)
+    private String paymentMethod;
+
+    @Column(name = "international_payment")
+    private Boolean internationalPayment;
+
+    @Column(name = "gateway_fee_checked_at")
+    private Long gatewayFeeCheckedAt;
 
     public EscrowStatus getEscrowStatus() {
         return EscrowStatus.fromDb(paymentReceivingStatus);

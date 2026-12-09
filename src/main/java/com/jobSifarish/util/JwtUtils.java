@@ -25,6 +25,7 @@ public class JwtUtils {
 	public static final String ADMIN_AUDIENCE = "jobsifarish-admin";
 	public static final String CLAIM_SCOPE = "scope";
 	public static final String ADMIN_SCOPE = "admin";
+	public static final String CLAIM_TOKEN_VERSION = "tv";
 
 	// 30 Minutes Access Token Validity (30 * 60 * 1000 ms)
 	public static final long ACCESS_TOKEN_VALIDITY_MS = 30L * 60L * 1000L;
@@ -84,10 +85,21 @@ public class JwtUtils {
 		return ADMIN_AUDIENCE.equals(claims.getAudience()) && ADMIN_SCOPE.equals(claims.get(CLAIM_SCOPE, String.class));
 	}
 
-	/** Generates a 30-minute access token scoped to the admin service. */
+	public Long getTokenVersion(Claims claims) {
+		Number val = claims.get(CLAIM_TOKEN_VERSION, Number.class);
+		return val != null ? val.longValue() : null;
+	}
+
+	/** Generates a 30-minute access token scoped to the admin service with token version 0. */
 	public String generateAdminToken(UserDetails userDetails) {
+		return generateAdminToken(userDetails, 0L);
+	}
+
+	/** Generates a 30-minute access token bound to the admin's current {@code tokenVersion}. */
+	public String generateAdminToken(UserDetails userDetails, long tokenVersion) {
 		Map<String, Object> claims = new HashMap<>();
 		claims.put(CLAIM_SCOPE, ADMIN_SCOPE);
+		claims.put(CLAIM_TOKEN_VERSION, tokenVersion);
 		long now = System.currentTimeMillis();
 		return Jwts.builder()
 				.setClaims(claims)

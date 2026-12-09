@@ -1,9 +1,11 @@
 package com.jobSifarish.security;
 
-import com.jobSifarish.user.dao.UserDAO;
-import com.jobSifarish.user.entity.UserDO;
+import com.jobSifarish.admin.dao.AdminUserDAO;
+import com.jobSifarish.admin.entity.AdminUserModel;
 import com.jobSifarish.exception.ResourceNotFoundException;
 import com.jobSifarish.exception.UnauthorizedException;
+import com.jobSifarish.user.dao.UserDAO;
+import com.jobSifarish.user.entity.UserDO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -17,14 +19,34 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class UserAuthContext {
 
+    private final AdminUserDAO adminUserDAO;
     private final UserDAO userDAO;
     private final UserAccountValidator accountValidator;
 
     /**
-     * Gets and validates the currently authenticated UserDO from SecurityContext.
-     * Throws UnauthorizedException if not authenticated.
-     * Throws ResourceNotFoundException if user doesn't exist.
-     * Throws AccountBlockedException / AccountNotVerifiedException if account status is invalid.
+     * Resolves and validates the currently authenticated internal admin/moderator from {@code public.admin_user_model}.
+     */
+    public AdminUserModel getAuthenticatedAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            throw new UnauthorizedException("User is not authenticated. Please log in.");
+        }
+
+        if (auth.getPrincipal() instanceof AdminUserDetails adminDetails) {
+            AdminUserModel admin = adminDetails.getAdminUserModel();
+            accountValidator.validateAdminStatus(admin);
+            return admin;
+        }
+
+        String email = auth.getName();
+        AdminUserModel admin = adminUserDAO.findByEmailAddressIgnoreCase(email)
+                .orElseThrow(() -> new ResourceNotFoundException("Administrator account not found for: " + email));
+        accountValidator.validateAdminStatus(admin);
+        return admin;
+    }
+
+    /**
+     * Gets and validates a platform UserDO from SecurityContext when present.
      */
     public UserDO getAuthenticatedUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

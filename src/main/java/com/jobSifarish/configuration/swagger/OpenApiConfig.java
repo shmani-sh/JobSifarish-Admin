@@ -130,7 +130,13 @@ public class OpenApiConfig {
                                     },
                                     responseInterceptor: function(response) {
                                         try {
-                                            if (response.url && (response.url.indexOf("/login") !== -1 || response.url.indexOf("/refresh-token") !== -1) && response.status === 200) {
+                                            if (response.url && response.url.indexOf("/api/admin/auth/logout") !== -1 && response.status === 200) {
+                                                localStorage.removeItem('jobSifarish_jwt');
+                                                if (window.ui && window.ui.authActions) {
+                                                    window.ui.authActions.logout(['bearerAuth']);
+                                                }
+                                            }
+                                            if (response.url && (response.url.indexOf("/api/admin/auth/login") !== -1 || response.url.indexOf("/api/admin/auth/refresh") !== -1) && response.status === 200) {
                                                 var raw = typeof response.data === 'string' ? JSON.parse(response.data) : (response.body || response.data);
                                                 var token = null;
                                                 if (raw) {
@@ -142,7 +148,7 @@ public class OpenApiConfig {
                                                 }
                                                 if (token) {
                                                     localStorage.setItem('jobSifarish_jwt', token);
-                                                    console.log('[JobSifarish Swagger] Token captured automatically from /login');
+                                                    console.log('[JobSifarish Swagger] Token captured automatically from auth endpoint');
                                                     if (window.ui && window.ui.authActions) {
                                                         window.ui.authActions.authorize({
                                                             bearerAuth: {
@@ -165,6 +171,10 @@ public class OpenApiConfig {
                                         return response;
                                     },
                                     requestInterceptor: function(request) {
+                                        var url = request && request.url ? request.url : '';
+                                        if (url.indexOf("/api/admin/auth/login") !== -1 || url.indexOf("/api/admin/auth/refresh") !== -1) {
+                                            return request;
+                                        }
                                         var token = localStorage.getItem('jobSifarish_jwt');
                                         if (token && (!request.headers['Authorization'] || request.headers['Authorization'] === '')) {
                                             request.headers['Authorization'] = 'Bearer ' + token;

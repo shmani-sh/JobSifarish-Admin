@@ -28,6 +28,6 @@ public class CommissionRateDTO {
     @Schema(description = "Epoch timestamp when commission rate was last updated", example = "1730282400000")
     private Long updatedAt;
 
-    @Schema(description = "Email of the admin user who last updated this rate", example = "admin@jobsifarish.com")
+    @Schema(description = "Email of the admin user who last updated this rate", example = "jobsifarish@gmail.com")
     private String updatedBy;
 }

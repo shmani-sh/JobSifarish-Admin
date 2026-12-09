@@ -2,6 +2,10 @@ package com.jobSifarish;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobSifarish.admin.dao.AdminUserDAO;
+import com.jobSifarish.admin.entity.AdminUserModel;
+import com.jobSifarish.admin.enums.AdminRole;
+import com.jobSifarish.security.ratelimit.ExpiringCounterStore;
 import com.jobSifarish.security.role.Role;
 import com.jobSifarish.user.dao.UserDAO;
 import com.jobSifarish.user.entity.UserDO;
@@ -39,19 +43,39 @@ class AdminSecurityIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired UserDAO userDAO;
+    @Autowired AdminUserDAO adminUserDAO;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired ObjectMapper objectMapper;
+    @Autowired ExpiringCounterStore counterStore;
     @Value("${jwt.secret}") String jwtSecret;
     @Value("${server.port:}") String serverPort;
 
     @BeforeEach
     void seedStaff() {
-        seed("admin@test.local", Role.ADMIN);
-        seed("moderator@test.local", Role.MODERATOR);
-        seed("member@test.local", Role.USER);
+        counterStore.reset("rl:AUTH:127.0.0.1");
+        counterStore.reset("rl:GENERAL:127.0.0.1");
+        seedAdmin("admin@test.local", AdminRole.ADMIN);
+        seedAdmin("moderator@test.local", AdminRole.MODERATOR);
+        seedPlatformUser("member@test.local", Role.USER);
     }
 
-    private void seed(String email, Role role) {
+    private void seedAdmin(String email, AdminRole role) {
+        if (adminUserDAO.findByEmailAddressIgnoreCase(email).isPresent()) return;
+        AdminUserModel admin = AdminUserModel.builder()
+                .emailAddress(email)
+                .fullName(role.name())
+                .password(passwordEncoder.encode(PASSWORD))
+                .role(role)
+                .employmentStatus("ACTIVE")
+                .isActive(true)
+                .isUserBlocked(false)
+                .isDeleted(false)
+                .createdAt(System.currentTimeMillis())
+                .build();
+        adminUserDAO.save(admin);
+    }
+
+    private void seedPlatformUser(String email, Role role) {
         if (userDAO.findByEmailAddress(email) != null) return;
         UserDO u = new UserDO();
         u.setEmailAddress(email);
@@ -136,7 +160,10 @@ class AdminSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"New Mod\",\"email\":\"newmod@test.local\",\"password\":\"Str0ng!Passw0rd\",\"role\":\"MODERATOR\"}"))
                 .andExpect(status().isCreated());
-        assertThat(userDAO.findByEmailAddress("newmod@test.local").getUserRole()).isEqualTo(Role.MODERATOR);
+        AdminUserModel createdMod = adminUserDAO.findByEmailAddressIgnoreCase("newmod@test.local").orElse(null);
+        assertThat(createdMod).isNotNull();
+        assertThat(createdMod.getRole()).isEqualTo(AdminRole.MODERATOR);
+        assertThat(userDAO.findByEmailAddress("newmod@test.local")).isNull();
     }
 
     @Test
@@ -216,7 +243,7 @@ class AdminSecurityIntegrationTest {
 
     @Test
     void keywordSearchTreatsWildcardsLiterally() throws Exception {
-        seed("discount@test.local", Role.USER);
+        seedPlatformUser("discount@test.local", Role.USER);
         UserDO u = userDAO.findByEmailAddress("discount@test.local");
         u.setFullName("Flat 100% Mentor");
         userDAO.save(u);
@@ -253,5 +280,41 @@ class AdminSecurityIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/admin/jobs").param("status", "FLAGGED").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void adminLoginUpdatesLastLoginAndSupportsChangePasswordAndSelfProfile() throws Exception {
+        seedAdmin("pwchange@test.local", AdminRole.MODERATOR);
+        String loginBody = mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailAddress\":\"pwchange@test.local\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(loginBody).path("data").path("authorizationToken").asText();
+
+        AdminUserModel loggedInAdmin = adminUserDAO.findByEmailAddressIgnoreCase("pwchange@test.local").orElseThrow();
+        assertThat(loggedInAdmin.getCreatedAt()).isNotNull();
+        assertThat(loggedInAdmin.getLastLoginAt()).isNotNull();
+
+        String profileBody = mvc.perform(get("/api/admin/profile").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode profileData = objectMapper.readTree(profileBody).path("data");
+        assertThat(profileData.path("email").asText()).isEqualTo("pwchange@test.local");
+        assertThat(profileData.path("createdAt").asLong()).isGreaterThan(0L);
+        assertThat(profileData.path("lastLoginAt").asLong()).isGreaterThan(0L);
+
+        String newPassword = "N3w!Str0ngPassw0rd";
+        mvc.perform(post("/api/admin/auth/change-password").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"" + newPassword + "\"}"))
+                .andExpect(status().isOk());
+
+        // Old password rejected, new password succeeds
+        mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailAddress\":\"pwchange@test.local\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailAddress\":\"pwchange@test.local\",\"password\":\"" + newPassword + "\"}"))
+                .andExpect(status().isOk());
     }
 }

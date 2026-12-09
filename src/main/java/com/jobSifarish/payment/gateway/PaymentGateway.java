@@ -18,6 +18,14 @@ public interface PaymentGateway {
 
     GatewayRefund fetchRefund(String gatewayPaymentId, String refundId);
 
+    /** Actual fee/tax charged by the gateway for a captured payment, if supported by the gateway. */
+    default java.util.Optional<GatewayCharges> fetchCharges(String transactionId) {
+        return java.util.Optional.empty();
+    }
+
+    record GatewayCharges(long feePaise, long taxPaise, String method, boolean international) {
+    }
+
     record GatewayPayment(String id, String status, long amountPaise, long amountRefundedPaise, String orderId) {
         public boolean isCaptured() {
             return "captured".equalsIgnoreCase(status);

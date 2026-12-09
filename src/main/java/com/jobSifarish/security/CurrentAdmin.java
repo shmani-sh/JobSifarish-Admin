@@ -1,17 +1,18 @@
 package com.jobSifarish.security;
 
-import com.jobSifarish.security.role.Role;
+import com.jobSifarish.admin.entity.AdminUserModel;
+import com.jobSifarish.admin.enums.AdminRole;
 import com.jobSifarish.exception.ForbiddenException;
-import com.jobSifarish.user.entity.UserDO;
+import com.jobSifarish.security.role.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 /**
- * Resolves the administrator/moderator performing the current request.
+ * Resolves the staff member performing the current request from {@code public.admin_user_model}.
  * Never falls back to a placeholder identity: if there is no authenticated staff member,
- * the action is refused, so every audit entry names a real person.
+ * the action is refused, so every audit entry names a real employee.
  */
 @Component
 @RequiredArgsConstructor
@@ -19,26 +20,40 @@ public class CurrentAdmin {
 
     private final UserAuthContext userAuthContext;
 
-    public UserDO get() {
-        UserDO user = userAuthContext.getAuthenticatedUser();
-        if (!isStaff(user.getUserRole())) {
-            throw new ForbiddenException("Only administrators or moderators can perform this action");
+    public AdminUserModel get() {
+        AdminUserModel admin = userAuthContext.getAuthenticatedAdmin();
+        if (!isStaff(admin.getRole())) {
+            throw new ForbiddenException("Only authorized staff members can perform this action");
         }
-        return user;
+        return admin;
+    }
+
+    public AdminActor actor() {
+        return AdminActor.from(get());
     }
 
     public boolean isAdmin() {
-        return get().getUserRole() == Role.ADMIN;
+        return get().getRole() == AdminRole.ADMIN;
+    }
+
+    public boolean isFinance() {
+        return get().getRole() == AdminRole.FINANCE;
+    }
+
+    public static boolean isStaff(AdminRole role) {
+        return role == AdminRole.ADMIN || role == AdminRole.MODERATOR || role == AdminRole.FINANCE;
     }
 
     public static boolean isStaff(Role role) {
-        return role == Role.ADMIN || role == Role.MODERATOR;
+        return role == Role.ADMIN || role == Role.MODERATOR || role == Role.FINANCE;
     }
 
     public static boolean isStaff(UserDetails details) {
         for (GrantedAuthority authority : details.getAuthorities()) {
             String name = authority.getAuthority();
-            if (Role.ADMIN.getAuthority().equals(name) || Role.MODERATOR.getAuthority().equals(name)) {
+            if (AdminRole.ADMIN.getAuthority().equals(name)
+                    || AdminRole.MODERATOR.getAuthority().equals(name)
+                    || AdminRole.FINANCE.getAuthority().equals(name)) {
                 return true;
             }
         }

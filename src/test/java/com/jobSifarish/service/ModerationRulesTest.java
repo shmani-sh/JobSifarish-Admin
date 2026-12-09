@@ -1,5 +1,7 @@
 package com.jobSifarish.service;
 
+import com.jobSifarish.admin.entity.AdminUserModel;
+import com.jobSifarish.admin.enums.AdminRole;
 import com.jobSifarish.audit.AdminAuditService;
 import com.jobSifarish.dao.RequestedUserForLiveSessionApprovalDAO;
 import com.jobSifarish.dto.MentorVerificationDecisionRequestDTO;
@@ -10,6 +12,9 @@ import com.jobSifarish.notification.event.NotificationEventPublisher;
 import com.jobSifarish.payment.entity.PaymentDO;
 import com.jobSifarish.payment.enums.EscrowStatus;
 import com.jobSifarish.payment.service.PaymentAdminService;
+import com.jobSifarish.service.impl.MentorVerificationAdminServiceImpl;
+import com.jobSifarish.service.impl.ReportModerationServiceImpl;
+import com.jobSifarish.service.impl.SessionAdminServiceImpl;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.session.dto.SessionStatusUpdateDTO;
@@ -49,6 +54,17 @@ class ModerationRulesTest {
         return u;
     }
 
+    static AdminUserModel adminUser(long id, AdminRole role) {
+        return AdminUserModel.builder()
+                .adminId(id)
+                .emailAddress("admin" + id + "@example.com")
+                .fullName("Admin " + id)
+                .password("encoded")
+                .role(role)
+                .isActive(true)
+                .build();
+    }
+
     @Nested
     @ExtendWith(MockitoExtension.class)
     @MockitoSettings(strictness = Strictness.LENIENT)
@@ -60,7 +76,7 @@ class ModerationRulesTest {
         @Mock CurrentAdmin currentAdmin;
         @Mock AdminAuditService audit;
         @Mock NotificationEventPublisher notifications;
-        @InjectMocks ReportModerationService service;
+        @InjectMocks ReportModerationServiceImpl service;
 
         @Test
         void invalidDecisionChangesNothing() {
@@ -85,7 +101,7 @@ class ModerationRulesTest {
 
         @Test
         void decisionRecordsTheRealAdmin() {
-            UserDO admin = user(1, Role.ADMIN);
+            AdminUserModel admin = adminUser(1, AdminRole.ADMIN);
             when(currentAdmin.get()).thenReturn(admin);
             ReportUserDO report = ReportUserDO.builder().reportUserId(7L).status("ACTIVE").build();
             when(reportUserDAO.findById(7L)).thenReturn(Optional.of(report));
@@ -107,7 +123,7 @@ class ModerationRulesTest {
         @Mock CurrentAdmin currentAdmin;
         @Mock AdminAuditService audit;
         @Mock NotificationEventPublisher notifications;
-        @InjectMocks MentorVerificationAdminService service;
+        @InjectMocks MentorVerificationAdminServiceImpl service;
 
         @Test
         void encodedRequestIdIsResolvedAsARequestNotAUser() {
@@ -115,7 +131,7 @@ class ModerationRulesTest {
             RequestedUserForLiveSessionApprovalDO request = RequestedUserForLiveSessionApprovalDO.builder()
                     .requestedId(5L).requestedUserDO(applicant).proposedRatePerMinute(20.0).build();
             when(approvalDAO.findById(5L)).thenReturn(Optional.of(request));
-            when(currentAdmin.get()).thenReturn(user(1, Role.ADMIN));
+            when(currentAdmin.get()).thenReturn(adminUser(1, AdminRole.ADMIN));
 
             service.decide(HashIdUtil.encode(5L), new MentorVerificationDecisionRequestDTO(true, "ok", null));
 
@@ -154,7 +170,7 @@ class ModerationRulesTest {
         @Mock PaymentAdminService paymentAdminService;
         @Mock AdminAuditService audit;
         @Mock NotificationEventPublisher notifications;
-        @InjectMocks SessionAdminService service;
+        @InjectMocks SessionAdminServiceImpl service;
 
         private LiveSessionDO session(SessionStatus status) {
             LiveSessionDO s = LiveSessionDO.builder().sessionId(3L).topic("Career").status(status)

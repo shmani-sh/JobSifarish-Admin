@@ -25,4 +25,8 @@ public class LoginRequest {
 
     @NotBlank(message = "Password cannot be empty")
     private String password;
+
+    public void setEmailAddress(String emailAddress) {
+        this.emailAddress = emailAddress == null ? null : emailAddress.trim();
+    }
 }

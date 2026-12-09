@@ -183,11 +183,26 @@ public class UserDO {
     @OneToMany(mappedBy = "paymentByUserDO", fetch = FetchType.LAZY)
     private List<PaymentReceiverDO> paymentByDOList;
 
+    @Column(name = "created_at")
+    @Builder.Default
+    private Long createdAt = System.currentTimeMillis();
+
+    @Column(name = "last_login_at")
+    private Long lastLoginAt;
+
     public UserDO() {
         this.userStatus = UserStatus.OFFLINE;
         this.userRole = Role.USER;
         this.isDeleted = false;
         this.pendingDuesAmount = 0.0;
+        this.createdAt = System.currentTimeMillis();
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.createdAt == null) {
+            this.createdAt = System.currentTimeMillis();
+        }
     }
 
     public Role getUserRole() {

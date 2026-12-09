@@ -1,7 +1,11 @@
 package com.jobSifarish.controller;
 
+import com.jobSifarish.admin.dto.ChangePasswordRequestDTO;
 import com.jobSifarish.dto.*;
 import com.jobSifarish.dto.response.ApiResponse;
+import com.jobSifarish.security.annotation.admin.IsAdmin;
+import com.jobSifarish.security.annotation.admin.IsAnyStaff;
+import com.jobSifarish.security.annotation.admin.IsStaff;
 import com.jobSifarish.service.AdminAuthService;
 import com.jobSifarish.service.UserAdminService;
 import com.jobSifarish.user.dto.LoginRequest;
@@ -14,8 +18,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import com.jobSifarish.security.annotation.admin.IsAdmin;
-import com.jobSifarish.security.annotation.admin.IsStaff;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Users & Governance", description = "Staff authentication, user directory, 360Â° inspection and account moderation")
+@Tag(name = "Admin - Users & Governance", description = "Staff authentication, user directory, 360° inspection and account moderation")
 public class UserController {
 
     private final AdminAuthService authService;
@@ -31,28 +33,36 @@ public class UserController {
 
     // ---------------------------------------------------------------- authentication
 
-    @Operation(summary = "Staff login", description = "ADMIN / MODERATOR accounts only. Locked for 15 minutes after 5 failed attempts.")
+    @Operation(summary = "Staff login", description = "ADMIN / MODERATOR / FINANCE accounts only (public.admin_user_model). Locked for 15 minutes after 5 failed attempts.")
     @PostMapping("/auth/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Login successful", authService.login(request)));
     }
 
-    @Operation(summary = "Refresh the access token", description = "Rotates the refresh token; re-checks role / block status.")
+    @Operation(summary = "Refresh the access token", description = "Rotates the admin refresh token; re-checks active / role / block status.")
     @PostMapping("/auth/refresh")
     public ResponseEntity<ApiResponse<LoginResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Token refreshed", authService.refresh(request.getRefreshToken())));
     }
 
-    @Operation(summary = "Logout", description = "Revokes the refresh token of the current staff account.")
+    @Operation(summary = "Logout", description = "Revokes both active access tokens and refresh tokens of the current staff account.")
     @PostMapping("/auth/logout")
-    @IsStaff
+    @IsAnyStaff
     public ResponseEntity<ApiResponse<Void>> logout() {
         authService.logout();
         return ResponseEntity.ok(ApiResponse.messageOnly("Logged out"));
     }
 
+    @Operation(summary = "Change my password", description = "Changes the password of the currently authenticated staff account and revokes active access & refresh tokens.")
+    @PostMapping("/auth/change-password")
+    @IsAnyStaff
+    public ResponseEntity<ApiResponse<Void>> changePassword(@Valid @RequestBody ChangePasswordRequestDTO request) {
+        authService.changePassword(request);
+        return ResponseEntity.ok(ApiResponse.messageOnly("Password updated successfully"));
+    }
+
     @Operation(summary = "Create a staff account (ADMIN only)",
-            description = "Creates an ADMIN or MODERATOR account. Not public: requires an authenticated administrator.")
+            description = "Creates an ADMIN, MODERATOR or FINANCE account in public.admin_user_model. Not public: requires an authenticated administrator.")
     @PostMapping("/auth/signup")
     @IsAdmin
     public ResponseEntity<ApiResponse<UserSummaryDTO>> createStaffAccount(@Valid @RequestBody SignupRequestDTO request) {
@@ -64,22 +74,22 @@ public class UserController {
 
     @Operation(summary = "Get my profile")
     @GetMapping("/profile")
-    @IsStaff
+    @IsAnyStaff
     public ResponseEntity<ApiResponse<UserDetailDTO>> getProfile() {
         return ResponseEntity.ok(ApiResponse.success("Profile retrieved", userService.getSelfProfile()));
     }
 
     @Operation(summary = "Update my profile", description = "Contact details only; role / block / verification cannot be self-edited.")
     @PutMapping("/profile")
-    @IsStaff
-    public ResponseEntity<ApiResponse<UserDetailDTO>> updateProfile(@RequestBody UserProfileUpdateRequestDTO dto) {
+    @IsAnyStaff
+    public ResponseEntity<ApiResponse<UserDetailDTO>> updateProfile(@Valid @RequestBody UserProfileUpdateRequestDTO dto) {
         return ResponseEntity.ok(ApiResponse.success("Profile updated", userService.updateSelfProfile(dto)));
     }
 
     // ---------------------------------------------------------------- directory
 
     @Operation(summary = "Search the user directory",
-            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, MODERATOR, ADMIN.")
+            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, MODERATOR, FINANCE, ADMIN.")
     @GetMapping("/platform-users")
     @IsStaff
     public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
@@ -96,7 +106,7 @@ public class UserController {
                 userService.getUsers(query, role, status, mentorVerified, emailVerified, sortBy, sortDir, pageNo, noOfRecords)));
     }
 
-    @Operation(summary = "View a user's 360Â° profile")
+    @Operation(summary = "View a user's 360° profile")
     @GetMapping("/platform-users/{userId}")
     @IsStaff
     public ResponseEntity<ApiResponse<UserDetailDTO>> getUserDetail(@PathVariable String userId) {
@@ -139,7 +149,7 @@ public class UserController {
     @IsAdmin
     public ResponseEntity<ApiResponse<UserDetailDTO>> updateUserProfile(
             @PathVariable String userId,
-            @RequestBody UserProfileUpdateRequestDTO request) {
+            @Valid @RequestBody UserProfileUpdateRequestDTO request) {
         return ResponseEntity.ok(ApiResponse.success("User profile updated", userService.updateUserProfile(userId, request)));
     }
 

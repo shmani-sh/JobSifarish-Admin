@@ -1,5 +1,7 @@
 package com.jobSifarish.payment;
 
+import com.jobSifarish.admin.entity.AdminUserModel;
+import com.jobSifarish.admin.enums.AdminRole;
 import com.jobSifarish.audit.AdminAuditService;
 import com.jobSifarish.audit.AuditTarget;
 import com.jobSifarish.security.role.Role;
@@ -20,6 +22,7 @@ import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
 import com.jobSifarish.payment.service.PaymentAdminService;
+import com.jobSifarish.payment.service.impl.PaymentAdminServiceImpl;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.user.dao.UserDAO;
@@ -63,7 +66,7 @@ class PaymentAdminServiceTest {
     @Mock MentorWalletLedgerDAO mentorWalletLedgerDAO;
     @Mock ReportUserDAO reportUserDAO;
 
-    @InjectMocks PaymentAdminService service;
+    @InjectMocks PaymentAdminServiceImpl service;
 
     private PaymentDO payment;
 
@@ -74,10 +77,14 @@ class PaymentAdminServiceTest {
         ReflectionTestUtils.setField(service, "mentorWalletLedgerDAO", mentorWalletLedgerDAO);
         ReflectionTestUtils.setField(service, "reportUserDAO", reportUserDAO);
 
-        UserDO admin = new UserDO();
-        admin.setUserId(1L);
-        admin.setEmailAddress("admin@example.com");
-        admin.setUserRole(Role.ADMIN);
+        AdminUserModel admin = AdminUserModel.builder()
+                .adminId(1L)
+                .emailAddress("admin@example.com")
+                .fullName("Admin")
+                .password("encoded")
+                .role(AdminRole.ADMIN)
+                .isActive(true)
+                .build();
         when(currentAdmin.get()).thenReturn(admin);
 
         payment = new PaymentDO();

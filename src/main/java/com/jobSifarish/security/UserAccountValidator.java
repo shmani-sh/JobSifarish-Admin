@@ -1,9 +1,10 @@
 package com.jobSifarish.security;
 
-import com.jobSifarish.user.entity.UserDO;
+import com.jobSifarish.admin.entity.AdminUserModel;
 import com.jobSifarish.exception.AccountBlockedException;
 import com.jobSifarish.exception.AccountNotVerifiedException;
 import com.jobSifarish.exception.ResourceNotFoundException;
+import com.jobSifarish.user.entity.UserDO;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,6 +22,21 @@ public class UserAccountValidator {
         }
         if (user.isDeleted()) {
             throw new AccountBlockedException("Your account has been deleted or deactivated. Please contact support.");
+        }
+    }
+
+    public void validateAdminStatus(AdminUserModel admin) {
+        if (admin == null) {
+            throw new ResourceNotFoundException("Administrator account not found");
+        }
+        if (!admin.isActive()) {
+            throw new AccountNotVerifiedException("Administrator account is inactive. Please contact a system administrator.");
+        }
+        if (admin.isUserBlocked()) {
+            throw new AccountBlockedException("Administrator account has been suspended or blocked.");
+        }
+        if (admin.isDeleted()) {
+            throw new AccountBlockedException("Administrator account has been deactivated.");
         }
     }
 }

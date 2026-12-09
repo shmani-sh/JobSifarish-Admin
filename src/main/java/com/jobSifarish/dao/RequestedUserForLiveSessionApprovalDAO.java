@@ -23,4 +23,6 @@ public interface RequestedUserForLiveSessionApprovalDAO
     Optional<RequestedUserForLiveSessionApprovalDO> findByRequestedUserDO_UserId(Long userId);
 
     Optional<RequestedUserForLiveSessionApprovalDO> findByRequestedUserDO_EmailAddress(String email);
+
+    Optional<RequestedUserForLiveSessionApprovalDO> findByRequestedUserDO_EmailAddressIgnoreCase(String email);
 }

@@ -1,5 +1,8 @@
 package com.jobSifarish.security;
 
+import com.jobSifarish.admin.dao.AdminUserDAO;
+import com.jobSifarish.admin.entity.AdminUserModel;
+import com.jobSifarish.admin.enums.AdminRole;
 import com.jobSifarish.security.role.Role;
 import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.security.ratelimit.ExpiringCounterStore;
@@ -28,8 +31,20 @@ class SecurityRulesTest {
     private static UserDO user(long id, Role role) {
         UserDO u = new UserDO();
         u.setUserId(id);
+        u.setEmailAddress("user" + id + "@example.com");
         u.setUserRole(role);
         return u;
+    }
+
+    private static AdminUserModel adminUser(long id, AdminRole role) {
+        return AdminUserModel.builder()
+                .adminId(id)
+                .emailAddress("admin" + id + "@example.com")
+                .fullName("Admin " + id)
+                .password("encoded")
+                .role(role)
+                .isActive(true)
+                .build();
     }
 
     @Test
@@ -81,21 +96,25 @@ class SecurityRulesTest {
 
     @Test
     void staffGuardRules() {
+        AdminUserDAO adminUserDAO = mock(AdminUserDAO.class);
         UserDAO userDAO = mock(UserDAO.class);
-        StaffGuard guard = new StaffGuard(userDAO);
-        UserDO admin = user(1, Role.ADMIN);
-        UserDO otherAdmin = user(2, Role.ADMIN);
-        UserDO moderator = user(3, Role.MODERATOR);
+        StaffGuard guard = new StaffGuard(adminUserDAO, userDAO);
+        AdminUserModel admin = adminUser(1, AdminRole.ADMIN);
+        AdminUserModel otherAdmin = adminUser(2, AdminRole.ADMIN);
+        AdminUserModel moderator = adminUser(3, AdminRole.MODERATOR);
         UserDO member = user(4, Role.USER);
+        UserDO legacyMod = user(5, Role.MODERATOR);
 
         assertThatThrownBy(() -> guard.assertCanModerate(admin, admin)).hasMessageContaining("own account");
         assertThatThrownBy(() -> guard.assertCanModerate(moderator, otherAdmin)).hasMessageContaining("Only an administrator");
+        assertThatThrownBy(() -> guard.assertCanModerate(moderator, legacyMod)).hasMessageContaining("Only an administrator");
         guard.assertCanModerate(moderator, member);
         guard.assertCanModerate(admin, otherAdmin);
+        guard.assertCanModerate(admin, member);
 
-        when(userDAO.countActiveByRole(Role.ADMIN)).thenReturn(1L);
+        when(adminUserDAO.countActiveByRole(AdminRole.ADMIN)).thenReturn(1L);
         assertThatThrownBy(() -> guard.assertNotLastActiveAdmin(otherAdmin)).hasMessageContaining("last active administrator");
-        when(userDAO.countActiveByRole(Role.ADMIN)).thenReturn(2L);
+        when(adminUserDAO.countActiveByRole(AdminRole.ADMIN)).thenReturn(2L);
         guard.assertNotLastActiveAdmin(otherAdmin);
     }
 }

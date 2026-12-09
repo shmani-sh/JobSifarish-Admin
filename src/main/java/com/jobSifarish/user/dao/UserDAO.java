@@ -28,10 +28,10 @@ public interface UserDAO extends JpaRepository<UserDO, Long>, JpaSpecificationEx
     @Query("select count(u) from UserDO u where u.userRole = :role and u.isUserBlocked = false and u.isDeleted = false")
     long countActiveByRole(@Param("role") Role role);
 
-    @Query("select u from UserDO u where u.emailAddress = ?1")
+    @Query("select u from UserDO u where lower(u.emailAddress) = lower(?1)")
     UserDO findByEmailAddress(String emailAddress);
 
-    @Query("select u from UserDO u where u.emailAddress = ?1 and u.isEmailVerified = true")
+    @Query("select u from UserDO u where lower(u.emailAddress) = lower(?1) and u.isEmailVerified = true")
     UserDO findByEmailAddressVerified(String emailAddress);
 
     Page<UserDO> findByPendingDuesAmountGreaterThanOrderByPendingDuesAmountDesc(double minDues, Pageable pageable);

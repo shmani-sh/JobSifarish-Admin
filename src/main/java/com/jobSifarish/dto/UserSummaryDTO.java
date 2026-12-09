@@ -11,7 +11,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@Schema(description = "Summary representation of a platform user for administrative listings")
+@Schema(description = "Summary representation of a platform user or admin account for administrative listings")
 public class UserSummaryDTO {
 
     @Schema(description = "Encrypted 36-char user UUID", example = "413e1144-8846-52bb-b1da-58479ba54321")
@@ -76,4 +76,7 @@ public class UserSummaryDTO {
 
     @Schema(description = "Account registration timestamp in epoch milliseconds", example = "1730000000000")
     private Long createdAt;
+
+    @Schema(description = "Last successful login timestamp in epoch milliseconds", example = "1730000000000")
+    private Long lastLoginAt;
 }

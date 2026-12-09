@@ -3,6 +3,7 @@ package com.jobSifarish.exception;
 import com.jobSifarish.dto.response.ApiResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -101,6 +102,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({ObjectOptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
     public ResponseEntity<ApiResponse<Void>> handleLocking(RuntimeException ex) {
         return respond(HttpStatus.CONFLICT, "This record is being updated by another request. Please retry.");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return respond(HttpStatus.CONFLICT, "Request violates a data constraint or uniqueness rule");
     }
 
     @ExceptionHandler(Exception.class)

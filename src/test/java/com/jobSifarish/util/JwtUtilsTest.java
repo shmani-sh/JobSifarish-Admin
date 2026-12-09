@@ -34,6 +34,19 @@ class JwtUtilsTest {
 
         assertEquals("admin@test.local", claims.getSubject());
         assertTrue(jwtUtils.isAdminToken(claims));
+        assertEquals(0L, jwtUtils.getTokenVersion(claims));
+    }
+
+    @Test
+    @DisplayName("Custom tokenVersion claim is encoded and parsed back cleanly")
+    void testTokenVersionClaim() {
+        JwtUtils jwtUtils = new JwtUtils(VALID_ADMIN_SECRET);
+        UserDetails admin = new User("staff@test.local", "pw", Collections.emptyList());
+
+        String token = jwtUtils.generateAdminToken(admin, 7L);
+        Claims claims = jwtUtils.parseClaims(token);
+
+        assertEquals(7L, jwtUtils.getTokenVersion(claims));
     }
 
     @Test
