@@ -13,5 +13,6 @@ public enum AuditTarget {
     CANCELLATION_STRIKE,
     JOB,
     JOB_REPORT,
-    CONVERSATION
+    CONVERSATION,
+    CONTACT_US
 }

@@ -112,4 +112,72 @@ class PayoutAccountVerifierFlowTest {
         verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(3L),
                 contains("verified"));
     }
+
+    @Test
+    void manualRejection_ofPendingAccount_marksFailedClearsPrimaryAuditsAndAlerts() {
+        MentorPayoutAccountDO pending = account(4L, "PENDING", true, "XXXX4444");
+        var adminAudit = mock(com.jobSifarish.audit.AdminAuditService.class);
+        ReflectionTestUtils.setField(verifier, "adminAuditService", adminAudit);
+        when(dao.findById(4L)).thenReturn(Optional.of(pending));
+        when(dao.save(any(MentorPayoutAccountDO.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dao.findFirstByUserAndIsPrimaryTrueOrderByUpdatedAtDesc(mentor)).thenReturn(Optional.empty());
+
+        MentorPayoutAccountDO result = verifier.rejectManually(4L, admin, "  Name mismatch with PAN  ", NOW);
+
+        assertEquals("FAILED", result.getVerificationStatus());
+        assertEquals("Name mismatch with PAN", result.getVerificationNote());
+        assertFalse(result.isPrimary());
+        assertEquals(NOW, result.getUpdatedAt());
+        verify(auditLogDAO).save(argThat(a ->
+                "PAYOUT_ACCOUNT_REJECTED_MANUALLY".equals(a.getEventType())
+                        && "FAILED".equals(a.getNewStatus())));
+        verify(adminAudit).record(
+                eq("PAYOUT_ACCOUNT_REJECTED_MANUALLY"),
+                eq(com.jobSifarish.audit.AuditTarget.PAYMENT),
+                eq(4L),
+                any(),
+                any(),
+                eq("Name mismatch with PAN"));
+        verify(email).sendPayoutAccountVerificationFailedEmail(
+                eq("asha@example.com"), eq("Asha Verma"), eq("XXXX4444"),
+                eq("Name mismatch with PAN"), isNull());
+        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(4L),
+                contains("Name mismatch with PAN"));
+    }
+
+    @Test
+    void manualRejection_missingAccount_throwsNotFound() {
+        when(dao.findById(999L)).thenReturn(Optional.empty());
+
+        var ex = assertThrows(com.jobSifarish.exception.BusinessException.class,
+                () -> verifier.rejectManually(999L, admin, "Invalid IFSC", NOW));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void manualRejection_alreadyVerifiedOrFailed_throwsConflict() {
+        MentorPayoutAccountDO verified = account(5L, "VERIFIED", true, "XXXX5555");
+        when(dao.findById(5L)).thenReturn(Optional.of(verified));
+        var verifiedEx = assertThrows(com.jobSifarish.exception.BusinessException.class,
+                () -> verifier.rejectManually(5L, admin, "Invalid IFSC", NOW));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, verifiedEx.getStatus());
+
+        MentorPayoutAccountDO failed = account(6L, "FAILED", false, "XXXX6666");
+        when(dao.findById(6L)).thenReturn(Optional.of(failed));
+        var failedEx = assertThrows(com.jobSifarish.exception.BusinessException.class,
+                () -> verifier.rejectManually(6L, admin, "Invalid IFSC", NOW));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, failedEx.getStatus());
+    }
+
+    @Test
+    void manualRejection_blankOrTooLongReason_throwsBadRequest() {
+        var blankEx = assertThrows(com.jobSifarish.exception.BusinessException.class,
+                () -> verifier.rejectManually(1L, admin, "   ", NOW));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, blankEx.getStatus());
+
+        String over300 = "x".repeat(301);
+        var lenEx = assertThrows(com.jobSifarish.exception.BusinessException.class,
+                () -> verifier.rejectManually(1L, admin, over300, NOW));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, lenEx.getStatus());
+    }
 }

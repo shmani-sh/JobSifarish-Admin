@@ -1,5 +1,8 @@
 package com.jobSifarish.payment.service;
 
+import com.jobSifarish.audit.AdminAuditService;
+import com.jobSifarish.audit.AuditTarget;
+import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.notification.enums.NotificationType;
 import com.jobSifarish.notification.event.NotificationEventPublisher;
 import com.jobSifarish.payment.dao.MentorPayoutAccountDAO;
@@ -18,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -37,6 +41,9 @@ public class PayoutAccountVerifier {
 
     @Autowired(required = false)
     private PaymentAuditLogDAO paymentAuditLogDAO;
+
+    @Autowired(required = false)
+    private AdminAuditService adminAuditService;
 
     @Autowired(required = false)
     private NotificationEventPublisher notificationPublisher;
@@ -88,6 +95,58 @@ public class PayoutAccountVerifier {
                     + " has been verified by our support team.");
         }
         return account;
+    }
+
+    /**
+     * Marks a PENDING payout account FAILED manually with a reason, clears its primary flag,
+     * writes both payment and admin audit records, and alerts the mentor via notification + email.
+     */
+    @Transactional
+    public MentorPayoutAccountDO rejectManually(Long accountId, AdminActor admin, String reason, long now) {
+        if (reason == null || reason.isBlank()) {
+            throw BusinessException.badRequest("Rejection reason is required");
+        }
+        String cleanReason = reason.trim();
+        if (cleanReason.length() > 300) {
+            throw BusinessException.badRequest("Rejection reason cannot exceed 300 characters");
+        }
+        MentorPayoutAccountDO account = accountDAO.findById(accountId)
+                .orElseThrow(() -> BusinessException.notFound("Payout account not found"));
+        if ("VERIFIED".equalsIgnoreCase(account.getVerificationStatus())) {
+            throw BusinessException.conflict("Verified payout account cannot be rejected");
+        }
+        if ("FAILED".equalsIgnoreCase(account.getVerificationStatus())) {
+            throw BusinessException.conflict("Payout account is already rejected");
+        }
+        Map<String, Object> beforeSnapshot = AdminAuditService.snapshot(
+                "verificationStatus", account.getVerificationStatus(),
+                "isPrimary", account.isPrimary(),
+                "verificationNote", account.getVerificationNote());
+
+        account.setVerificationStatus("FAILED");
+        account.setVerificationNote(cleanReason);
+        account.setPrimary(false);
+        account.setUpdatedAt(now);
+        MentorPayoutAccountDO updated = accountDAO.save(account);
+
+        UserDO mentor = updated.getUser();
+        audit(mentor, updated, "PAYOUT_ACCOUNT_REJECTED_MANUALLY", "FAILED",
+                admin != null ? admin.actorRoleOrDefault() : "ADMIN",
+                admin != null ? admin.adminId() : null, cleanReason, now);
+        if (adminAuditService != null) {
+            adminAuditService.record(
+                    "PAYOUT_ACCOUNT_REJECTED_MANUALLY",
+                    AuditTarget.PAYMENT,
+                    accountId,
+                    beforeSnapshot,
+                    AdminAuditService.snapshot(
+                            "verificationStatus", updated.getVerificationStatus(),
+                            "isPrimary", updated.isPrimary(),
+                            "verificationNote", updated.getVerificationNote()),
+                    cleanReason);
+        }
+        alertVerificationFailed(mentor, updated);
+        return updated;
     }
 
     public boolean isReplacement(UserDO mentor, MentorPayoutAccountDO account) {

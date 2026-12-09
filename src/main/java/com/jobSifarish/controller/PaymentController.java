@@ -281,6 +281,19 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success("Payout account verified", PayoutAccountAdminService.toAdminView(updated)));
     }
 
+    @Operation(summary = "Reject a payout account manually",
+            description = "Marks a PENDING payout account FAILED with a reason, clears its primary flag, records audit logs, and notifies the mentor.")
+    @org.springframework.transaction.annotation.Transactional
+    @PostMapping("/payout-accounts/{accountId}/reject")
+    public ResponseEntity<ApiResponse<AdminPayoutAccountDTO>> rejectPayoutAccount(
+            @PathVariable Long accountId,
+            @Valid @RequestBody RejectPayoutAccountRequestDTO request) {
+        AdminActor admin = currentAdmin.actor();
+        MentorPayoutAccountDO updated = payoutAccountVerifier.rejectManually(
+                accountId, admin, request.getReason(), System.currentTimeMillis());
+        return ResponseEntity.ok(ApiResponse.success("Payout account rejected", PayoutAccountAdminService.toAdminView(updated)));
+    }
+
     @Operation(summary = "List mentors with outstanding penalty/gateway dues")
     @GetMapping("/dues")
     public ResponseEntity<ApiResponse<List<MentorDueItemDTO>>> listMentorsWithPendingDues(

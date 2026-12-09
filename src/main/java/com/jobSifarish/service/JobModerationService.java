@@ -12,6 +12,8 @@ public interface JobModerationService {
 
     Page<JobApplicantItemDTO> getJobApplicants(String jobId, int pageNo, int noOfRecords);
 
+    Page<PlatformJobApplicationDTO> getPlatformApplications(String query, String stage, int pageNo, int noOfRecords);
+
     JobDetailDTO updateJobStatus(String jobId, JobStatusUpdateDTO request);
 
     Page<JobReportItemDTO> getJobReports(String status, String jobId, String query, int pageNo, int noOfRecords);

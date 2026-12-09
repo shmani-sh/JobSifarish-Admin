@@ -4,6 +4,7 @@ import com.jobSifarish.admin.entity.AdminUserModel;
 import com.jobSifarish.audit.AdminAuditService;
 import com.jobSifarish.audit.AuditTarget;
 import com.jobSifarish.dao.projection.IdCount;
+import com.jobSifarish.enums.ApplicationStage;
 import com.jobSifarish.enums.JobStatus;
 import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.job.dao.ApplyJobDAO;
@@ -17,6 +18,7 @@ import com.jobSifarish.notification.enums.NotificationType;
 import com.jobSifarish.notification.event.NotificationEventPublisher;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.service.JobModerationService;
+import com.jobSifarish.specification.ApplyJobSpecifications;
 import com.jobSifarish.specification.JobReportSpecifications;
 import com.jobSifarish.specification.JobSpecifications;
 import com.jobSifarish.specification.criteria.JobCriteria;
@@ -100,6 +102,40 @@ public class JobModerationServiceImpl implements JobModerationService {
                     .currentStage(a.getStage() != null ? a.getStage().name() : "APPLIED")
                     .appliedDate(a.getAppliedDate())
                     .resumeUrl(a.getResumePath())
+                    .recruiterNotes(a.getRecruiterNotes())
+                    .build();
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PlatformJobApplicationDTO> getPlatformApplications(String query, String stage, int pageNo, int noOfRecords) {
+        ApplicationStage parsedStage = parseApplicationStage(stage);
+        Pageable pageable = Paging.of(pageNo, noOfRecords, 20,
+                Sort.by(Sort.Direction.DESC, "appliedDate").and(Sort.by(Sort.Direction.DESC, "id")));
+        Page<ApplyJobDO> result = applyJobDAO.findAll(
+                ApplyJobSpecifications.matching(query, parsedStage),
+                pageable);
+        return result.map(a -> {
+            JobDO job = a.getJobDO();
+            UserDO c = a.getJobAppliedBy();
+            return PlatformJobApplicationDTO.builder()
+                    .applyId(HashIdUtil.encode(a.getId()))
+                    .jobId(job != null ? HashIdUtil.encode(job.getJobId()) : null)
+                    .jobTitle(job != null ? job.getJobTitle() : null)
+                    .companyName(job != null ? job.getCompanyName() : null)
+                    .location(job != null ? job.getLocation() : null)
+                    .jobStatus(job != null && job.getStatus() != null ? job.getStatus().name() : null)
+                    .candidateUserId(c != null ? HashIdUtil.encode(c.getUserId()) : null)
+                    .candidateFullName(c != null ? c.getFullName() : null)
+                    .candidateEmail(c != null ? c.getEmailAddress() : null)
+                    .candidatePhone(c != null ? c.getMobileNumber() : null)
+                    .candidateHeadline(c != null ? c.getJobProfileName() : null)
+                    .currentStage(a.getStage().name())
+                    .appliedDate(a.getAppliedDate())
+                    .updatedAt(a.getUpdatedAt())
+                    .resumeUrl(a.getResumePath())
+                    .coverMessage(a.getMessageString())
                     .recruiterNotes(a.getRecruiterNotes())
                     .build();
         });
@@ -295,6 +331,18 @@ public class JobModerationServiceImpl implements JobModerationService {
         } catch (IllegalArgumentException e) {
             throw BusinessException.badRequest("Invalid job status '" + value + "'. Allowed: "
                     + (allowAll ? "ALL, " : "") + Arrays.toString(JobStatus.values()));
+        }
+    }
+
+    private static ApplicationStage parseApplicationStage(String value) {
+        if (value == null || value.isBlank() || "ALL".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        try {
+            return ApplicationStage.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw BusinessException.badRequest("Invalid application stage '" + value + "'. Allowed: ALL, "
+                    + Arrays.toString(ApplicationStage.values()));
         }
     }
 

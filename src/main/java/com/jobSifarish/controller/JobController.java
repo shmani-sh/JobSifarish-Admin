@@ -54,6 +54,20 @@ public class JobController {
         return ResponseEntity.ok(ApiResponse.page("Applicants retrieved successfully", jobService.getJobApplicants(jobId, pageNo, noOfRecords)));
     }
 
+    @Operation(summary = "List all platform job applications",
+            description = "Platform-wide job applications ordered newest first. Stage filter: ALL or any ApplicationStage (APPLIED, REVIEWING, SHORTLISTED, REFERRED, INTERVIEW_SCHEDULED, OFFERED, HIRED, REJECTED, WITHDRAWN).")
+    @GetMapping("/jobs/applications")
+    @IsSupport
+    public ResponseEntity<ApiResponse<List<PlatformJobApplicationDTO>>> getPlatformApplications(
+            @Parameter(description = "Keyword matching candidate name/email, job title, or company name")
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "ALL") String stage,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int noOfRecords) {
+        return ResponseEntity.ok(ApiResponse.page("Platform job applications retrieved",
+                jobService.getPlatformApplications(query, stage, pageNo, noOfRecords)));
+    }
+
     @Operation(summary = "Change a job's moderation status", description = "ACTIVE, CLOSED, ARCHIVED or DELETED; remarks required and shown to the poster")
     @PatchMapping("/jobs/{jobId}/status")
     @IsStaff
