@@ -33,6 +33,7 @@
    - [Module K: Financials, Escrow, Payouts, KYC, Settings & Wallet Dues (`PaymentController`)](#module-k-financials-escrow-payouts-kyc-settings--wallet-dues)
    - [Module L: Admin Audit Logs (`AuditLogController`)](#module-l-admin-audit-logs)
    - [Module M: Contact Us Support Inquiries (`ContactUsController`)](#module-m-contact-us-support-inquiries)
+   - [Module N: Portal Testimonials (`TestimonialController`)](#module-n-portal-testimonials)
 5. [End-to-End Frontend Workflows](#5-end-to-end-frontend-workflows)
 6. [Frontend Implementation & QA Testing Checklist](#6-frontend-implementation--qa-testing-checklist)
 
@@ -97,6 +98,7 @@ Pay close attention to which ID format each endpoint expects:
 | **Payout KYC Accounts** (`/payment/payout-accounts/{accountId}`) | `id` (**Numeric `Long`**) | **Strict Numeric `Long` only** |
 | **Mentor Financial Endpoints** (`/payment/mentor/{mentorUserId}/...`) | `mentorUserId` (HashID) | Encrypted HashID, numeric ID, or email |
 | **Contact Us Inquiries** (`/contact-us/{id}`) | `inquiryId` (**Numeric `Long`**) | **Strict Numeric `Long` only** |
+| **Testimonials** (`/testimonial/{reviewId}`) | `reviewId` (HashID) | HashID or numeric ID |
 
 ### 1.3 HTTP Status Codes & Error Format
 
@@ -190,6 +192,9 @@ Internal staff live in `public.admin_user_model` and have **one of 5 roles**:
 | Investigative Chat Messages (`GET /messages`) | ✅ | ❌ | ❌ | ✅ | ❌ |
 | Contact Us Inquiries: List, Detail (`GET /contact-us/**`) | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Contact Us Inquiries: Reply (`POST /contact-us/{id}/reply`) | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Testimonials: List, Detail (`GET /testimonial/**`) | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Testimonials: Hide/Show, Approve/Reject Edit (`PATCH /testimonial/{reviewId}/**`) | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Testimonials: Delete (`DELETE /testimonial/{reviewId}`) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Audit Logs (`GET /audit-logs`) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **All Payment, Payout, Refund, KYC, Commission, Settings & Dues (`/payment/**`)** | ✅ | ✅ | ❌ | ❌ | ❌ |
 
@@ -1039,6 +1044,87 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 - **Side Effects:** Persists `ContactUsReplyDO`, dispatches HTML email from `contactus.jobsifarish@gmail.com` when SMTP is configured, and records `CONTACT_US_REPLIED` in `AdminAuditLogDO`.
 - **Response `200 OK`:** Updated `ContactUsDetailDTO` (`404` if inquiry not found).
 
+### Module N: Portal Testimonials
+
+Users post one testimonial of the portal each (user backend, `/api/testimonial`). They cannot change it freely: they
+send an edit request, staff approve or reject it here, and one approval allows one edit. The user backend calculates
+a sentiment score on every post and edit; it is shown only here.
+
+`{reviewId}` accepts the hashed `reviewId` returned by these endpoints (the same one the public user API shows) or the
+raw numeric ID.
+
+**`TestimonialAdminDTO`** (returned by every endpoint below except delete):
+```json
+{
+  "reviewId": "…", "rating": 1, "title": "Changed my mind", "comment": "Worst experience, total waste of time",
+  "createdAt": 1765350000000, "updatedAt": 1765400000000,
+  "authorUserId": "…", "authorFullName": "Asha Rao", "authorEmail": "asha@example.com", "authorBlocked": false,
+  "visible": true, "hiddenReason": null, "hiddenAt": null,
+  "editStatus": "REQUESTED", "editRequestReason": "Fix a typo", "editRequestedAt": 1765360000000,
+  "editAdminRemarks": null, "editReviewedAt": null, "editCount": 1,
+  "sentimentScore": -0.84, "sentimentLabel": "NEGATIVE", "sentimentMismatch": false
+}
+```
+- `editStatus`: `NONE` (locked), `REQUESTED` (waiting for staff), `APPROVED` (author may edit once), `REJECTED`.
+- `sentimentScore`: `-1.0` (very negative) to `+1.0` (very positive); `sentimentLabel`: `NEGATIVE`, `NEUTRAL`, `POSITIVE`.
+  Older rows may have no sentiment (`null`).
+- `sentimentMismatch: true`: stars and text disagree (e.g. 5 stars with negative text). Often spam or sarcasm: worth a look.
+- `authorUserId` works with the platform-user endpoints (Module C), e.g. to block an abusive author.
+
+#### 74. List Testimonials
+- **Endpoint:** `GET /api/admin/testimonial`
+- **Access:** `@IsSupport` (`ADMIN`, `OPERATIONS`, `COMPLIANCE`, `SUPPORT`)
+- **Query Params (all optional):**
+  - `query`: keyword in title, text, author name or email
+  - `visible`: `true` / `false`
+  - `editStatus`: `NONE`, `REQUESTED`, `APPROVED`, `REJECTED`
+  - `sentiment`: `NEGATIVE`, `NEUTRAL`, `POSITIVE`
+  - `rating`: `1` to `5` (`400` otherwise)
+  - `mismatch`: `true` = stars and text disagree
+  - `pageNo` (default `1`), `noOfRecords` (default `20`)
+- **Order:** newest first. With `editStatus=REQUESTED`, the **oldest request first**, so none waits forever.
+- **Response `200 OK`:** paginated `List<TestimonialAdminDTO>`.
+- **Suggested tabs:** "Edit requests" (`editStatus=REQUESTED`), "Negative" (`sentiment=NEGATIVE`), "Suspicious" (`mismatch=true`), "Hidden" (`visible=false`).
+
+#### 75. Get a Testimonial
+- **Endpoint:** `GET /api/admin/testimonial/{reviewId}`
+- **Access:** `@IsSupport`
+- **Response `200 OK`:** `TestimonialAdminDTO`; `404` if not found.
+
+#### 76. Hide or Show a Testimonial
+- **Endpoint:** `PATCH /api/admin/testimonial/{reviewId}/visibility`
+- **Access:** `@IsStaff` (`ADMIN`, `OPERATIONS`, `COMPLIANCE`; `SUPPORT` gets `403`)
+- **Request Body:**
+  ```json
+  { "visible": false, "reason": "Contains a phone number" }
+  ```
+  - `visible`: required. `false` hides it from the public dashboard; `true` shows it again.
+  - `reason`: required when hiding (max `300` chars). **The author sees it** in their app.
+- **Responses:** `200` updated DTO; `400` missing `visible` or hiding without a reason; `409` already in that state; `404` not found.
+- **Audit:** `TESTIMONIAL_HIDDEN` / `TESTIMONIAL_SHOWN`.
+- Hiding keeps the testimonial, so the author cannot post another one.
+
+#### 77. Approve or Reject an Edit Request
+- **Endpoint:** `PATCH /api/admin/testimonial/{reviewId}/edit-request`
+- **Access:** `@IsStaff`
+- **Request Body:**
+  ```json
+  { "approve": false, "remarks": "Changing a rating after a session dispute is not allowed" }
+  ```
+  - `approve`: required.
+  - `remarks`: max `300` chars; **required when rejecting**. The author sees it.
+- **Effect:** approve → `APPROVED` (the author may edit once; after the edit it locks again as `NONE`). Reject → `REJECTED` (the author may ask again).
+- **Responses:** `200` updated DTO; `400` reject without remarks; `409` no pending request (`editStatus` is not `REQUESTED`); `404` not found.
+- **Audit:** `TESTIMONIAL_EDIT_APPROVED` / `TESTIMONIAL_EDIT_REJECTED`.
+
+#### 78. Delete a Testimonial
+- **Endpoint:** `DELETE /api/admin/testimonial/{reviewId}?reason=Spam`
+- **Access:** `@IsAdmin` (`ADMIN` only)
+- **Query Param:** `reason` (required, audit log).
+- **Effect:** removes it permanently; the author may then post a new one (block the author for repeated abuse). The audit entry keeps the deleted content.
+- **Responses:** `200` `"Testimonial deleted"`; `400` missing or blank reason; `404` not found.
+- **Audit:** `TESTIMONIAL_DELETED`.
+
 ---
 
 ## 5. End-to-End Frontend Workflows
@@ -1116,6 +1202,7 @@ Use this checklist to verify that **every backend endpoint is wired in the UI** 
 
 ### Contact Us Support, Unified Disputes & Investigative Chat
 - [ ] `GET /api/admin/contact-us`, `GET /api/admin/contact-us/{id}` (`@IsSupport`), `POST /api/admin/contact-us/{id}/reply` (`@IsStaff`)
+- [ ] Testimonials: list with each filter (`editStatus=REQUESTED`, `sentiment`, `mismatch`, `visible`); hide needs a reason; approve and reject (reject needs remarks); delete is `ADMIN` only and needs a reason; `SUPPORT` gets `403` on changes
 - [ ] `GET /api/admin/disputes` & `GET /api/admin/disputes/counts`
 - [ ] `GET /api/admin/messages` (`ADMIN` & `COMPLIANCE` only) — requires `conversationId` OR `userA`+`userB`, plus `reason` (≥ 10 chars)
 

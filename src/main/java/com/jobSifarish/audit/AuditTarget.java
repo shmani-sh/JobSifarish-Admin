@@ -14,5 +14,6 @@ public enum AuditTarget {
     JOB,
     JOB_REPORT,
     CONVERSATION,
-    CONTACT_US
+    CONTACT_US,
+    TESTIMONIAL
 }
