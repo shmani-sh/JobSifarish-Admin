@@ -137,7 +137,9 @@ public class ContactUsAdminServiceImpl implements ContactUsAdminService {
 
         List<ContactUsReplyDO> replies = contactUsReplyDAO
                 .findByContactUsDOContactUsIdOrderByReplyTimeAscContactUsReplyIdAsc(inquiryId);
-        return toDetailDTO(inquiry, replies);
+        ContactUsDetailDTO detail = toDetailDTO(inquiry, replies);
+        detail.setEmailSent(emailDispatched);
+        return detail;
     }
 
     private ContactUsDO loadInquiry(Long inquiryId) {

@@ -310,12 +310,23 @@ class AdminFeaturesIntegrationTest {
                         .header("Authorization", "Bearer " + supportJwt))
                 .andExpect(status().isNotFound());
 
-        // SUPPORT cannot reply
-        mvc.perform(post("/api/admin/contact-us/" + newerUnreplied.getContactUsId() + "/reply")
+        // SUPPORT can reply. No SMTP account in tests, so the email fails: the reply is still saved and the
+        // response says the email was not sent instead of claiming success
+        mvc.perform(post("/api/admin/contact-us/" + olderReplied.getContactUsId() + "/reply")
                         .header("Authorization", "Bearer " + supportJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"replyMessage\":\"Support cannot send\"}"))
-                .andExpect(status().isForbidden());
+                        .content("{\"replyMessage\":\"Following up from support\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value(
+                        "Reply saved, but the email could not be sent. Please contact the person another way"))
+                .andExpect(jsonPath("$.data.emailSent").value(false))
+                .andExpect(jsonPath("$.data.replyCount").value(2))
+                .andExpect(jsonPath("$.data.replies[1].replyMessage").value("Following up from support"));
+        // emailSent is only part of the reply response, not of the detail view
+        mvc.perform(get("/api/admin/contact-us/" + olderReplied.getContactUsId())
+                        .header("Authorization", "Bearer " + supportJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.emailSent").doesNotExist());
 
         // OPERATIONS & ADMIN can reply; blank -> 400; missing -> 404
         mvc.perform(post("/api/admin/contact-us/" + newerUnreplied.getContactUsId() + "/reply")

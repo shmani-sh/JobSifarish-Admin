@@ -5,7 +5,6 @@ import com.jobSifarish.contact.dto.ContactUsReplyRequestDTO;
 import com.jobSifarish.contact.dto.ContactUsSummaryDTO;
 import com.jobSifarish.contact.service.ContactUsAdminService;
 import com.jobSifarish.dto.response.ApiResponse;
-import com.jobSifarish.security.annotation.admin.IsStaff;
 import com.jobSifarish.security.annotation.admin.IsSupport;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -50,13 +49,16 @@ public class ContactUsController {
     }
 
     @Operation(summary = "Reply to a Contact Us inquiry",
-            description = "Saves the reply to contact_us_replydo, emails the submitter when SMTP is configured, and writes an admin audit entry.")
+            description = "Saves the reply, emails the submitter and writes an admin audit entry. emailSent in the response says whether the email went out; the reply is saved either way. SUPPORT and above.")
     @PostMapping("/{id}/reply")
-    @IsStaff
+    @IsSupport
     public ResponseEntity<ApiResponse<ContactUsDetailDTO>> replyToInquiry(
             @PathVariable Long id,
             @Valid @RequestBody ContactUsReplyRequestDTO request) {
-        return ResponseEntity.ok(ApiResponse.success("Reply sent",
-                contactUsAdminService.replyToInquiry(id, request)));
+        ContactUsDetailDTO detail = contactUsAdminService.replyToInquiry(id, request);
+        String message = Boolean.TRUE.equals(detail.getEmailSent())
+                ? "Reply saved and emailed"
+                : "Reply saved, but the email could not be sent. Please contact the person another way";
+        return ResponseEntity.ok(ApiResponse.success(message, detail));
     }
 }

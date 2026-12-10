@@ -191,7 +191,7 @@ Internal staff live in `public.admin_user_model` and have **one of 5 roles**:
 | Unified Dispute Queue & Counts (`GET /disputes`, `/counts`) | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Investigative Chat Messages (`GET /messages`) | ✅ | ❌ | ❌ | ✅ | ❌ |
 | Contact Us Inquiries: List, Detail (`GET /contact-us/**`) | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Contact Us Inquiries: Reply (`POST /contact-us/{id}/reply`) | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Contact Us Inquiries: Reply (`POST /contact-us/{id}/reply`) | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Testimonials: List, Detail (`GET /testimonial/**`) | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Testimonials: Hide/Show, Approve/Reject Edit (`PATCH /testimonial/{reviewId}/**`) | ✅ | ❌ | ✅ | ✅ | ❌ |
 | Testimonials: Delete (`DELETE /testimonial/{reviewId}`) | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -1031,7 +1031,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 
 #### 73. Reply to a Contact Us Inquiry
 - **Endpoint:** `POST /api/admin/contact-us/{id}/reply`
-- **Access:** `@IsStaff` (`ADMIN`, `OPERATIONS`, `COMPLIANCE` — `SUPPORT` receives `403`)
+- **Access:** `@IsSupport` (`ADMIN`, `OPERATIONS`, `COMPLIANCE`, `SUPPORT`; `FINANCE` receives `403`)
 - **Request Body (`ContactUsReplyRequestDTO`):**
   ```json
   {
@@ -1042,7 +1042,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
   - `subject`: optional (max `200` chars; defaults to `"Re: <inquiry subject>"`).
   - `replyMessage`: `@NotBlank`, max `2000` chars.
 - **Side Effects:** Persists `ContactUsReplyDO`, dispatches HTML email from `contactus.jobsifarish@gmail.com` when SMTP is configured, and records `CONTACT_US_REPLIED` in `AdminAuditLogDO`.
-- **Response `200 OK`:** Updated `ContactUsDetailDTO` (`404` if inquiry not found).
+- **Response `200 OK`:** Updated `ContactUsDetailDTO` plus `emailSent` (`true`/`false`, only on this response). The reply is saved even when the email fails. `message` is `"Reply saved and emailed"` or `"Reply saved, but the email could not be sent. Please contact the person another way"`: when `emailSent` is `false`, show a warning, not a success toast. `404` if the inquiry is not found.
 
 ### Module N: Portal Testimonials
 
@@ -1201,7 +1201,7 @@ Use this checklist to verify that **every backend endpoint is wired in the UI** 
 - [ ] `GET /api/admin/sessions`, `GET /api/admin/sessions/{sessionId}`, `PATCH /api/admin/sessions/{sessionId}/status` (`ADMIN` only)
 
 ### Contact Us Support, Unified Disputes & Investigative Chat
-- [ ] `GET /api/admin/contact-us`, `GET /api/admin/contact-us/{id}` (`@IsSupport`), `POST /api/admin/contact-us/{id}/reply` (`@IsStaff`)
+- [ ] `GET /api/admin/contact-us`, `GET /api/admin/contact-us/{id}` (`@IsSupport`), `POST /api/admin/contact-us/{id}/reply` (`@IsSupport`); warn when `data.emailSent` is `false`
 - [ ] Testimonials: list with each filter (`editStatus=REQUESTED`, `sentiment`, `mismatch`, `visible`); hide needs a reason; approve and reject (reject needs remarks); delete is `ADMIN` only and needs a reason; `SUPPORT` gets `403` on changes
 - [ ] `GET /api/admin/disputes` & `GET /api/admin/disputes/counts`
 - [ ] `GET /api/admin/messages` (`ADMIN` & `COMPLIANCE` only) — requires `conversationId` OR `userA`+`userB`, plus `reason` (≥ 10 chars)

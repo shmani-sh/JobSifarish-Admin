@@ -147,6 +147,7 @@ class ContactUsAdminServiceImplTest {
         assertEquals(1L, result.getReplyCount());
         assertEquals("Thanks! We have scheduled a call.", result.getReplies().get(0).getReplyMessage());
         verify(mailSender).send(mimeMessage);
+        assertEquals(Boolean.TRUE, result.getEmailSent());
         assertEquals("Re: Partnership Inquiry", mimeMessage.getSubject());
         verify(adminAuditService).record(
                 eq("CONTACT_US_REPLIED"),
@@ -179,6 +180,7 @@ class ContactUsAdminServiceImplTest {
                 new ContactUsReplyRequestDTO("Custom Subject", "Saved reply"));
 
         assertEquals(1, result.getReplies().size());
+        assertEquals(Boolean.FALSE, result.getEmailSent());
         verify(adminAuditService).record(
                 eq("CONTACT_US_REPLIED"),
                 eq(AuditTarget.CONTACT_US),
@@ -186,6 +188,25 @@ class ContactUsAdminServiceImplTest {
                 any(),
                 any(),
                 eq("Saved reply"));
+    }
+
+    @Test
+    void replyToInquiry_whenMailServerFails_savesReplyAndReportsEmailNotSent() {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        doThrow(new org.springframework.mail.MailSendException("SMTP down"))
+                .when(mailSender).send(any(MimeMessage.class));
+        when(contactUsDAO.findById(10L)).thenReturn(Optional.of(inquiry));
+        when(contactUsReplyDAO.countByContactUsDOContactUsId(10L)).thenReturn(0L);
+        when(contactUsReplyDAO.save(any(ContactUsReplyDO.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(contactUsReplyDAO.findByContactUsDOContactUsIdOrderByReplyTimeAscContactUsReplyIdAsc(10L))
+                .thenReturn(List.of(ContactUsReplyDO.builder()
+                        .contactUsReplyId(99L).replyMessage("We will call you").replyTime(1L).contactUsDO(inquiry)
+                        .build()));
+
+        ContactUsDetailDTO result = service.replyToInquiry(10L, new ContactUsReplyRequestDTO(null, "We will call you"));
+
+        assertEquals(Boolean.FALSE, result.getEmailSent());
+        verify(contactUsReplyDAO).save(any(ContactUsReplyDO.class));
     }
 
     @Test

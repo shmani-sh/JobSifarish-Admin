@@ -3,6 +3,7 @@ package com.jobSifarish.contact.dto;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
@@ -23,4 +24,8 @@ public class ContactUsDetailDTO {
     private boolean replied;
     private long replyCount;
     private List<ContactUsReplyDTO> replies;
+
+    /** Only on the reply response: true when the reply email reached the mail server, false when it did not. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean emailSent;
 }
