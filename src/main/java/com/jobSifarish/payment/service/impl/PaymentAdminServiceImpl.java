@@ -14,6 +14,7 @@ import com.jobSifarish.payment.dto.*;
 import com.jobSifarish.payment.entity.*;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
+import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
@@ -49,7 +50,7 @@ import java.util.*;
  * <ul>
  *   <li>every state-changing method loads the payment with a row lock ({@code SELECT ... FOR UPDATE});</li>
  *   <li>state transitions follow {@link EscrowStatus}; anything else is refused with 409;</li>
- *   <li>refunds are executed through Razorpay and only marked REFUNDED when the gateway confirms;</li>
+ *   <li>refunds are executed through the gateway that took the payment (Razorpay, Paytm or Cashfree) and only marked REFUNDED when the gateway confirms;</li>
  *   <li>payouts are never automatic: an admin verifies the payment at the gateway and records the real
  *       bank/UPI transfer reference, which must be unique;</li>
  *   <li>every change writes an audit entry in the same transaction.</li>
@@ -71,6 +72,8 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
 
     @Autowired(required = false)
     private PaytmAdminGateway paytmGateway;
+    @Autowired(required = false)
+    private CashfreeAdminGateway cashfreeGateway;
     @Autowired(required = false)
     private PaymentAuditLogDAO paymentAuditLogDAO;
     @Autowired(required = false)
@@ -481,7 +484,7 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
         return !failed;
     }
 
-    /** Manual trigger for admins to immediately reconcile a REFUND_PENDING payment with Razorpay/Paytm. */
+    /** Manual trigger for admins to immediately reconcile a REFUND_PENDING payment with Razorpay, Paytm or Cashfree. */
     @Override
     @Transactional
     public AdminPaymentItemDTO manualReconcileRefund(Long paymentId) {
@@ -956,6 +959,18 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     }
 
     private String gatewayPaymentId(PaymentDO payment) {
+        if (isCashfree(payment)) {
+            // Cashfree payment ID when we have it; otherwise the order ID, from which Cashfree finds the payment.
+            String txn = trim(payment.getTransactionId());
+            if (txn != null) {
+                return txn;
+            }
+            String sessionTxn = liveSessionDAO.findByPayment(payment)
+                    .map(LiveSessionDO::getRazorpayPaymentId)
+                    .map(PaymentAdminServiceImpl::trim)
+                    .orElse(null);
+            return sessionTxn != null ? sessionTxn : trim(payment.getOrderId());
+        }
         if (isPaytm(payment)) {
             String txn = trim(payment.getTransactionId());
             if (txn != null) {
@@ -983,11 +998,27 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
         return p.getTransactionId() != null && p.getTransactionId().startsWith("TXN_PAYTM_");
     }
 
+    /** Cashfree rows are known only by the gateway column the user backend writes at checkout. */
+    private static boolean isCashfree(PaymentDO p) {
+        return p != null && CashfreeAdminGateway.NAME.equalsIgnoreCase(trim(p.getPaymentGateway()));
+    }
+
     private String gatewayLabel(PaymentDO p) {
+        if (isCashfree(p)) return "Cashfree";
         return isPaytm(p) ? "Paytm" : "Razorpay";
     }
 
+    private CashfreeAdminGateway requireCashfree() {
+        if (cashfreeGateway == null || !cashfreeGateway.isConfigured()) {
+            throw BusinessException.unavailable("Cashfree gateway is not configured on this server");
+        }
+        return cashfreeGateway;
+    }
+
     private GatewayPayment fetchLivePayment(PaymentDO payment, String gatewayId) {
+        if (isCashfree(payment)) {
+            return requireCashfree().fetchPayment(payment.getOrderId(), gatewayId);
+        }
         if (isPaytm(payment)) {
             if (paytmGateway == null) {
                 throw BusinessException.unavailable("Paytm gateway is not configured on this server");
@@ -998,6 +1029,11 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     }
 
     private GatewayRefund issueGatewayRefund(PaymentDO payment, String gatewayId, long amountPaise, String receipt, Map<String, String> notes) {
+        if (isCashfree(payment)) {
+            String reason = notes != null ? notes.get("reason") : null;
+            String note = "JobSifarish refund, payment " + payment.getPaymentId() + (reason != null && !reason.isBlank() ? ": " + reason : "");
+            return requireCashfree().refund(payment.getOrderId(), amountPaise, receipt, note);
+        }
         if (isPaytm(payment)) {
             if (paytmGateway == null) {
                 throw BusinessException.unavailable("Paytm gateway is not configured on this server");
@@ -1008,6 +1044,9 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     }
 
     private GatewayRefund fetchGatewayRefund(PaymentDO payment, String gatewayId, String refundId) {
+        if (isCashfree(payment)) {
+            return requireCashfree().fetchRefund(payment.getOrderId(), refundId);
+        }
         if (isPaytm(payment)) {
             if (paytmGateway == null) {
                 throw BusinessException.unavailable("Paytm gateway is not configured on this server");

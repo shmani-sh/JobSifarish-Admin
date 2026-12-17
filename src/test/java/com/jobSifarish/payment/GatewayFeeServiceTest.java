@@ -87,6 +87,19 @@ class GatewayFeeServiceTest {
     }
 
     @Test
+    void recordMissingFees_neverAsksRazorpayAboutCashfreePayments() {
+        PaymentDO cashfree = payment(4, 1000, 23.6, null, null, null);
+        cashfree.setPaymentGateway("CASHFREE");
+        cashfree.setTransactionId("1486946027836537344");
+        when(paymentDAO.findPaidPaymentsWithoutFeeCheck(any(Pageable.class))).thenReturn(List.of(cashfree));
+
+        service.recordMissingFees(NOW, 50);
+
+        verify(gateway, never()).fetchCharges(any());
+        assertNull(cashfree.getGatewayFeeActual());
+    }
+
+    @Test
     void report_comparesCollectedWithActualFees_perMethod_andListsShortfalls() {
         when(paymentDAO.findPaidPaymentsBetween(0L, 10L)).thenReturn(List.of(
                 payment(1, 1000, 23.6, 20.0, "upi", false),

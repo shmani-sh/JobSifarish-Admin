@@ -44,7 +44,7 @@ public class SessionController {
     }
 
     @Operation(summary = "Cancel or complete a session (ADMIN only, affects money)",
-            description = "CANCELLED: allowed from REQUESTED/ACCEPTED/CONFIRMED/RESCHEDULE_REQUESTED, refunds a captured payment via Razorpay. "
+            description = "CANCELLED: allowed from REQUESTED/ACCEPTED/CONFIRMED/RESCHEDULE_REQUESTED, refunds a captured payment via the gateway that took it. "
                     + "COMPLETED: allowed from CONFIRMED after start time, moves the payment into the payout hold.")
     @PatchMapping("/{sessionId}/status")
     @IsAdmin

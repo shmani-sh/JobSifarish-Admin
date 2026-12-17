@@ -128,6 +128,9 @@ public class GatewayFeeService {
         if ("PAYTM".equalsIgnoreCase(payment.getPaymentGateway())) {
             return false;
         }
+        if ("CASHFREE".equalsIgnoreCase(payment.getPaymentGateway())) {
+            return false; // fees for Cashfree payments are not looked up here; never ask Razorpay about them
+        }
         String tx = payment.getTransactionId();
         return tx == null || !tx.startsWith("TXN_PAYTM_");
     }

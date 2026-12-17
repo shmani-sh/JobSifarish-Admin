@@ -38,7 +38,7 @@ import java.util.List;
 @RequestMapping("/api/admin/payment")
 @RequiredArgsConstructor
 @IsFinance
-@Tag(name = "Admin - Payments", description = "Escrow, multi-gateway verification/payouts (Razorpay & Paytm), refunds, disputes, gateway fees, payout KYC review, policy settings, and mentor wallet dues")
+@Tag(name = "Admin - Payments", description = "Escrow, multi-gateway verification/payouts (Razorpay, Paytm & Cashfree), refunds, disputes, gateway fees, payout KYC review, policy settings, and mentor wallet dues")
 public class PaymentController {
 
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
@@ -131,7 +131,7 @@ public class PaymentController {
     }
 
     @Operation(summary = "Verify a payment at the gateway before paying the mentor",
-            description = "Read-only. Compares the live payment (Razorpay or Paytm) status, amount, and refunds with our record and lists every blocker.")
+            description = "Read-only. Compares the live payment (Razorpay, Paytm or Cashfree) status, amount, and refunds with our record and lists every blocker.")
     @GetMapping("/payouts/{paymentId}/verify")
     public ResponseEntity<ApiResponse<GatewayVerificationDTO>> verifyPayout(@PathVariable Long paymentId) {
         return ResponseEntity.ok(ApiResponse.success("Gateway verification completed", paymentService.verifyForPayout(paymentId)));
@@ -146,7 +146,7 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success("Payout recorded", paymentService.disbursePayout(paymentId, request)));
     }
 
-    @Operation(summary = "Refund a payment to the learner through the payment gateway (Razorpay or Paytm)")
+    @Operation(summary = "Refund a payment to the learner through the payment gateway (Razorpay, Paytm or Cashfree)")
     @PostMapping("/transactions/{paymentId}/refund")
     public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> refund(
             @PathVariable Long paymentId,
@@ -163,7 +163,7 @@ public class PaymentController {
     }
 
     @Operation(summary = "Resolve a payment dispute",
-            description = "RELEASE_TO_MENTOR returns the payment to payout hold (released later via /disburse). REFUND_TO_LEARNER issues a gateway refund (Razorpay or Paytm).")
+            description = "RELEASE_TO_MENTOR returns the payment to payout hold (released later via /disburse). REFUND_TO_LEARNER issues a gateway refund (Razorpay, Paytm or Cashfree).")
     @PostMapping("/disputes/{paymentId}/resolve")
     public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> resolveDispute(
             @PathVariable Long paymentId,
@@ -192,7 +192,7 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success("Payment audit logs retrieved", paymentService.getPaymentAuditLogs(paymentId)));
     }
 
-    @Operation(summary = "Reconcile a pending refund immediately with Razorpay or Paytm")
+    @Operation(summary = "Reconcile a pending refund immediately with Razorpay, Paytm or Cashfree")
     @PostMapping("/transactions/{paymentId}/reconcile-refund")
     public ResponseEntity<ApiResponse<AdminPaymentItemDTO>> reconcileRefund(@PathVariable Long paymentId) {
         return ResponseEntity.ok(ApiResponse.success("Refund reconciled", paymentService.manualReconcileRefund(paymentId)));

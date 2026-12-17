@@ -17,6 +17,7 @@ import com.jobSifarish.payment.entity.PaymentDO;
 import com.jobSifarish.payment.entity.PlatformSettingDO;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
+import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway;
 import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
@@ -273,6 +274,80 @@ class PaymentAdminServiceTest {
         assertThat(refunded.getRefundId()).isEqualTo("RFND_PTM_1");
         assertThat(refunded.getRefundStatus()).isEqualTo("PROCESSED");
         verify(gateway, never()).fetchPayment(anyString());
+    }
+
+    private CashfreeAdminGateway cashfreePayment() {
+        CashfreeAdminGateway cashfree = mock(CashfreeAdminGateway.class);
+        when(cashfree.isConfigured()).thenReturn(true);
+        ReflectionTestUtils.setField(service, "cashfreeGateway", cashfree);
+        payment.setPaymentGateway("CASHFREE");
+        payment.setOrderId("JS1797481492abc");
+        payment.setTransactionId("1486946027836537344");
+        return cashfree;
+    }
+
+    @Test
+    void routesCashfreePaymentsThroughCashfree_payoutCheckRefundAndReconcile() {
+        CashfreeAdminGateway cashfree = cashfreePayment();
+        when(cashfree.fetchPayment("JS1797481492abc", "1486946027836537344"))
+                .thenReturn(new GatewayPayment("1486946027836537344", "captured", 100000L, 0L, "JS1797481492abc"));
+        when(cashfree.refund(eq("JS1797481492abc"), eq(100000L), eq("adm-42"), contains("Learner request")))
+                .thenReturn(new GatewayRefund("adm42", "pending", 100000L));
+        when(cashfree.fetchRefund("JS1797481492abc", "adm42")).thenReturn(new GatewayRefund("adm42", "processed", 100000L));
+
+        var verify = service.verifyForPayout(42L);
+        assertThat(verify.getPaymentGateway()).isEqualTo("Cashfree");
+        assertThat(verify.getGatewayPaymentId()).isEqualTo("1486946027836537344");
+        assertThat(verify.isEligibleForPayout()).isTrue();
+
+        var refunded = service.refundPayment(42L, new RefundRequestDTO("Learner request"));
+        assertThat(refunded.getRefundId()).isEqualTo("adm42");
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.REFUND_PENDING);
+
+        service.reconcileRefund(42L);
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.REFUNDED);
+        assertThat(payment.getRefundStatus()).isEqualTo("PROCESSED");
+
+        verify(gateway, never()).fetchPayment(anyString());
+        verify(gateway, never()).refund(anyString(), anyLong(), anyString(), any());
+        verify(paytmGateway, never()).fetchPayment(any());
+    }
+
+    @Test
+    void cashfreePaymentWithoutItsPaymentIdIsCheckedByOrderId() {
+        CashfreeAdminGateway cashfree = cashfreePayment();
+        payment.setTransactionId(null);
+        when(cashfree.fetchPayment("JS1797481492abc", "JS1797481492abc"))
+                .thenReturn(new GatewayPayment("1486946027836537344", "captured", 100000L, 0L, "JS1797481492abc"));
+
+        assertThat(service.verifyForPayout(42L).isEligibleForPayout()).isTrue();
+    }
+
+    @Test
+    void cashfreePayoutIsBlockedWhileARefundIsOnItsWay() {
+        CashfreeAdminGateway cashfree = cashfreePayment();
+        when(cashfree.fetchPayment("JS1797481492abc", "1486946027836537344"))
+                .thenReturn(new GatewayPayment("1486946027836537344", "captured", 100000L, 40000L, "JS1797481492abc"));
+
+        var verify = service.verifyForPayout(42L);
+        assertThat(verify.isEligibleForPayout()).isFalse();
+        assertThat(verify.getBlockers()).anyMatch(b -> b.contains("Cashfree shows") && b.contains("already refunded"));
+        assertThatThrownBy(() -> service.disbursePayout(42L, payout("UTR555555555")))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("already refunded");
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.PAYOUT_HOLD);
+    }
+
+    @Test
+    void cashfreePaymentIsNeverSentToRazorpayWhenCashfreeIsNotConfigured() {
+        payment.setPaymentGateway("CASHFREE");
+        payment.setOrderId("JS1797481492abc");
+        payment.setTransactionId("1486946027836537344");
+
+        assertThatThrownBy(() -> service.refundPayment(42L, new RefundRequestDTO("Learner request")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Cashfree gateway is not configured");
+        verify(gateway, never()).fetchPayment(anyString());
+        verify(gateway, never()).refund(anyString(), anyLong(), anyString(), any());
     }
 
     @Test

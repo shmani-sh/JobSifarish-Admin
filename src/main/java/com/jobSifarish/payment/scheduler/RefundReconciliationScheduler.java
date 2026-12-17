@@ -1,6 +1,7 @@
 package com.jobSifarish.payment.scheduler;
 
 import com.jobSifarish.payment.dao.PaymentDAO;
+import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway;
 import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.service.PaymentAdminService;
@@ -15,7 +16,7 @@ import java.util.List;
 
 /**
  * Replaces the old auto-payout scheduler (which marked payouts as DISBURSED without moving money).
- * This job never pays anyone. It only asks Razorpay for the final state of refunds that were still
+ * This job never pays anyone. It only asks the gateway (Razorpay, Paytm or Cashfree) for the final state of refunds that were still
  * "pending" when issued, and records processed/failed. Each payment is handled in its own transaction
  * with a row lock, so running on several instances at once is safe.
  */
@@ -30,10 +31,14 @@ public class RefundReconciliationScheduler {
     private final PaymentGateway gateway;
     @Autowired(required = false)
     private PaytmAdminGateway paytmGateway;
+    @Autowired(required = false)
+    private CashfreeAdminGateway cashfreeGateway;
 
     @Scheduled(cron = "${app.payment.refund-reconcile.cron:0 */10 * * * ?}")
     public void reconcilePendingRefunds() {
-        boolean anyConfigured = gateway.isConfigured() || (paytmGateway != null && paytmGateway.isConfigured());
+        boolean anyConfigured = gateway.isConfigured()
+                || (paytmGateway != null && paytmGateway.isConfigured())
+                || (cashfreeGateway != null && cashfreeGateway.isConfigured());
         if (!anyConfigured) {
             return;
         }
