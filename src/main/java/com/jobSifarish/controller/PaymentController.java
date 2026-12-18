@@ -8,6 +8,9 @@ import com.jobSifarish.exception.BusinessException;
 import com.jobSifarish.payment.dao.MentorPayoutAccountDAO;
 import com.jobSifarish.payment.dto.*;
 import com.jobSifarish.payment.entity.MentorPayoutAccountDO;
+import com.jobSifarish.payment.report.PaymentReportService;
+import com.jobSifarish.payment.report.PaymentOutcome;
+import com.jobSifarish.payment.report.ReportPeriod;
 import com.jobSifarish.payment.service.GatewayFeeService;
 import com.jobSifarish.payment.service.PaymentAdminService;
 import com.jobSifarish.payment.service.PayoutAccountAdminService;
@@ -50,17 +53,37 @@ public class PaymentController {
     private final MentorPayoutAccountDAO mentorPayoutAccountDAO;
     private final CurrentAdmin currentAdmin;
     private final AdminAuditService adminAuditService;
+    private final PaymentReportService paymentReportService;
 
-    @Operation(summary = "List payments", description = "Filter by escrowStatus (HELD_IN_ESCROW, PAYOUT_HOLD, DISPUTED_ON_HOLD, REFUND_PENDING, REFUND_FAILED, REFUNDED, DISBURSED), disputeStatus, or search order/payment id / emails.")
+    @Operation(summary = "List payments", description = "Filter by escrowStatus (HELD_IN_ESCROW, PAYOUT_HOLD, DISPUTED_ON_HOLD, "
+            + "REFUND_PENDING, REFUND_FAILED, REFUNDED, DISBURSED), disputeStatus, search (order/payment id, emails), payment date "
+            + "(period, or from/to in IST), one mentor, one learner, or gateway. Newest first.")
     @GetMapping("/transactions")
     public ResponseEntity<ApiResponse<List<AdminPaymentItemDTO>>> listTransactions(
             @RequestParam(defaultValue = "ALL") String escrowStatus,
             @RequestParam(defaultValue = "ALL") String disputeStatus,
             @RequestParam(required = false) String query,
+            @Parameter(description = "Payment date: " + ReportPeriod.ALLOWED + "; empty = any date")
+            @RequestParam(required = false) String period,
+            @Parameter(description = ReportPeriod.FROM_HELP) @RequestParam(required = false) String from,
+            @Parameter(description = ReportPeriod.TO_HELP) @RequestParam(required = false) String to,
+            @Parameter(description = "Only this mentor's payments (user id from the admin API)")
+            @RequestParam(required = false) String mentorUserId,
+            @Parameter(description = "Only this learner's payments (user id from the admin API)")
+            @RequestParam(required = false) String learnerUserId,
+            @Parameter(description = "Only this gateway, e.g. CASHFREE")
+            @RequestParam(required = false) String gateway,
+            @Parameter(description = "Only payments with one of these outcomes: " + PaymentOutcome.ALLOWED + " (comma-separated or repeated)")
+            @RequestParam(required = false) List<String> outcome,
             @RequestParam(defaultValue = "1") int pageNo,
             @RequestParam(defaultValue = "20") int noOfRecords) {
+        ReportPeriod paidIn = period == null && from == null && to == null
+                ? null : ReportPeriod.resolve(period, from, to, "ALL");
+        var criteria = paymentService.transactionCriteria(escrowStatus, disputeStatus, query, paidIn,
+                PaymentReportService.userIdOf(mentorUserId, "mentorUserId"),
+                PaymentReportService.userIdOf(learnerUserId, "learnerUserId"), gateway, PaymentOutcome.parse(outcome));
         return ResponseEntity.ok(ApiResponse.page("Payments retrieved",
-                paymentService.listTransactions(escrowStatus, disputeStatus, query, pageNo, noOfRecords)));
+                paymentService.listTransactions(criteria, pageNo, noOfRecords)));
     }
 
     @Operation(summary = "Get one payment")
@@ -69,10 +92,21 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.success("Payment retrieved", paymentService.getTransaction(paymentId)));
     }
 
-    @Operation(summary = "Financial overview", description = "Escrow, payout hold, disbursed, disputed, refunds and commission, computed with SQL aggregates.")
+    @Operation(summary = "Financial overview", description = "Escrow, payout hold, disbursed, disputed, refunds and commission "
+            + "(all time / right now). Add period, or from/to (IST), to also get periodSummary: money that moved in that period.")
     @GetMapping({"/overview", "/summary"})
-    public ResponseEntity<ApiResponse<AdminPaymentOverviewDTO>> getPaymentOverview() {
-        return ResponseEntity.ok(ApiResponse.success("Payment overview retrieved", paymentService.overview()));
+    public ResponseEntity<ApiResponse<AdminPaymentOverviewDTO>> getPaymentOverview(
+            @Parameter(description = ReportPeriod.ALLOWED)
+            @RequestParam(required = false) String period,
+            @Parameter(description = ReportPeriod.FROM_HELP) @RequestParam(required = false) String from,
+            @Parameter(description = ReportPeriod.TO_HELP) @RequestParam(required = false) String to,
+            @Parameter(description = "Narrow periodSummary to these outcomes: " + PaymentOutcome.ALLOWED)
+            @RequestParam(required = false) List<String> outcome) {
+        AdminPaymentOverviewDTO overview = paymentService.overview();
+        if (period != null || from != null || to != null) {
+            overview.setPeriodSummary(paymentReportService.summary(ReportPeriod.resolve(period, from, to, "MONTH"), PaymentOutcome.parse(outcome)));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Payment overview retrieved", overview));
     }
 
     @Operation(summary = "Gateway fee reconciliation",
@@ -260,8 +294,8 @@ public class PaymentController {
                 .body(ApiResponse.success("Payout account details retrieved", details));
     }
 
-    @Operation(summary = "Verify a payout account manually",
-            description = "Marks the payout account VERIFIED after manual KYC confirmation and sets it as the mentor's primary payout destination.")
+    @Operation(summary = "Approve a payout account now",
+            description = "Marks the payout account VERIFIED at once, ending the 24-hour wait so payouts can start now, and sets it as the mentor's primary payout destination. No second account-added e-mail. To confirm with the mentor first, use the one-time code endpoints under /mentor/{mentorUserId}/payout-account/otp.")
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/payout-accounts/{accountId}/verify")
     public ResponseEntity<ApiResponse<AdminPayoutAccountDTO>> verifyPayoutAccount(

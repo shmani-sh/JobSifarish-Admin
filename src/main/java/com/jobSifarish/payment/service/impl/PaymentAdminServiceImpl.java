@@ -20,6 +20,7 @@ import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
 // import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.service.PaymentAdminService;
+import com.jobSifarish.payment.report.ReportPeriod;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
 import com.jobSifarish.session.dao.projection.CountAndAmount;
@@ -111,10 +112,18 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<AdminPaymentItemDTO> listTransactions(String escrowStatus, String disputeStatus,
-                                                      String query, int pageNo, int noOfRecords) {
+    public PaymentCriteria transactionCriteria(String escrowStatus, String disputeStatus, String query, ReportPeriod paidIn,
+                                               Long mentorUserId, Long learnerUserId, String gateway,
+                                               java.util.Set<com.jobSifarish.payment.report.PaymentOutcome> outcomes) {
+        return new PaymentCriteria(parseEscrowFilter(escrowStatus), parseDisputeFilter(disputeStatus), query,
+                paidIn == null ? null : paidIn.fromMillis(), paidIn == null ? null : paidIn.toMillis(),
+                mentorUserId, learnerUserId, gateway, outcomes);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminPaymentItemDTO> listTransactions(PaymentCriteria criteria, int pageNo, int noOfRecords) {
         Pageable pageable = page(pageNo, noOfRecords, Sort.by(Sort.Direction.DESC, "paymentTime"));
-        PaymentCriteria criteria = new PaymentCriteria(parseEscrowFilter(escrowStatus), parseDisputeFilter(disputeStatus), query);
         return paymentDAO.findAll(PaymentSpecifications.matching(criteria), pageable).map(this::toItem);
     }
 

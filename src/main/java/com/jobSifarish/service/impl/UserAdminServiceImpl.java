@@ -39,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,17 +74,30 @@ public class UserAdminServiceImpl implements UserAdminService {
     @Transactional(readOnly = true)
     public Page<UserSummaryDTO> getUsers(String query, String role, String status, Boolean mentorVerified,
                                          Boolean emailVerified, String sortBy, String sortDir, int pageNo, int noOfRecords) {
+        return getUsers(query, role, status, mentorVerified, emailVerified, null, sortBy, sortDir, pageNo, noOfRecords);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<UserSummaryDTO> getUsers(String query, String role, String status, Boolean mentorVerified, Boolean emailVerified,
+                                         com.jobSifarish.analytics.UserFilter filter, String sortBy, String sortDir,
+                                         int pageNo, int noOfRecords) {
         Sort.Direction direction = "ASC".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        if ("memberfor".equalsIgnoreCase(sortBy)) direction = direction == Sort.Direction.ASC ? Sort.Direction.DESC : Sort.Direction.ASC;
         String sortField = switch (sortBy == null ? "" : sortBy.toLowerCase(Locale.ROOT)) {
             case "fullname", "name" -> "fullName";
             case "email" -> "emailAddress";
             case "rating", "overallrating" -> "overAllRating";
+            case "joined", "createdat", "memberfor" -> "createdAt";
+            case "lastactive", "lastactiveat", "lastseen" -> "lastActiveAt";
+            case "lastlogin", "lastloginat" -> "lastLoginAt";
             default -> "userId";
         };
         UserCriteria criteria = new UserCriteria(query, parseRole(role), UserCriteria.AccountState.parse(status),
                 mentorVerified, emailVerified);
 
-        Page<UserDO> result = userDAO.findAll(UserSpecifications.matching(criteria),
+        Page<UserDO> result = userDAO.findAll(Specification.allOf(UserSpecifications.matching(criteria),
+                        UserSpecifications.filter(filter == null ? null : filter.resolve(System.currentTimeMillis()))),
                 Paging.of(pageNo, noOfRecords, 10, Sort.by(direction, sortField)));
         List<Long> ids = result.getContent().stream().map(UserDO::getUserId).toList();
         Map<Long, Long> reportCounts = ids.isEmpty() ? Map.of() : IdCount.toMap(reportUserDAO.countByReportedUserIds(ids));
@@ -318,6 +332,10 @@ public class UserAdminServiceImpl implements UserAdminService {
                 .pendingDuesAmount(user.getPendingDuesAmount())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
+                .lastActiveAt(com.jobSifarish.analytics.Membership.lastSeen(user.getLastActiveAt(), user.getLastLoginAt()))
+                .daysSinceActive(com.jobSifarish.analytics.Membership.daysSince(com.jobSifarish.analytics.Membership.lastSeen(user.getLastActiveAt(), user.getLastLoginAt()), System.currentTimeMillis()))
+                .memberForDays(com.jobSifarish.analytics.Membership.daysSince(user.getCreatedAt(), System.currentTimeMillis()))
+                .memberFor(com.jobSifarish.analytics.Membership.text(user.getCreatedAt(), System.currentTimeMillis()))
                 .build();
     }
 
@@ -444,6 +462,10 @@ public class UserAdminServiceImpl implements UserAdminService {
                 .pendingDuesAmount(user.getPendingDuesAmount())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
+                .lastActiveAt(com.jobSifarish.analytics.Membership.lastSeen(user.getLastActiveAt(), user.getLastLoginAt()))
+                .daysSinceActive(com.jobSifarish.analytics.Membership.daysSince(com.jobSifarish.analytics.Membership.lastSeen(user.getLastActiveAt(), user.getLastLoginAt()), System.currentTimeMillis()))
+                .memberForDays(com.jobSifarish.analytics.Membership.daysSince(user.getCreatedAt(), System.currentTimeMillis()))
+                .memberFor(com.jobSifarish.analytics.Membership.text(user.getCreatedAt(), System.currentTimeMillis()))
                 .build();
     }
 
@@ -485,7 +507,7 @@ public class UserAdminServiceImpl implements UserAdminService {
                 .orElseThrow(() -> BusinessException.notFound("Administrator account not found"));
     }
 
-    private static Role parseRole(String role) {
+    public static Role parseRole(String role) {
         if (role == null || role.isBlank() || "ALL".equalsIgnoreCase(role.trim())) return null;
         if (!Role.isValidRole(role)) {
             throw BusinessException.badRequest(

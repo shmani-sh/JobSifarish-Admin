@@ -94,6 +94,33 @@ public class AdminEmailAlertService {
         return CompletableFuture.completedFuture(null);
     }
 
+    /** True when e-mail can be sent at all (a mail server is configured). */
+    public boolean canSend() {
+        return emailSender != null;
+    }
+
+    /**
+     * Sends the payout-account confirmation code to the mentor. Not async: the staff member waiting on the phone
+     * must know at once whether it went out. Throws when it could not be sent.
+     */
+    public void sendPayoutAccountOtpEmail(String recipientEmail, String recipientName, String maskedDestination,
+                                          String code, long validMinutes) throws Exception {
+        String name = HtmlUtils.htmlEscape(recipientName != null ? recipientName : "Mentor");
+        String dest = HtmlUtils.htmlEscape(maskedDestination != null ? maskedDestination : "your new payout account");
+        String mailBody = "<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937\">"
+                + "<p>Hi " + name + ",</p>"
+                + "<p>Our support team is confirming the payout account <b>" + dest + "</b> that was added to your "
+                + "JobSifarish account. Payouts to it can start as soon as you confirm it.</p>"
+                + "<p>Your confirmation code:</p>"
+                + "<p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + HtmlUtils.htmlEscape(code) + "</p>"
+                + "<p>It is valid for <b>" + validMinutes + " minutes</b>. Share it only with the JobSifarish support "
+                + "person you are speaking to, and only if <b>you</b> added this account.</p>"
+                + "<p>If you did not add this account, do not share the code. Change your password and reply to this "
+                + "e-mail right away.</p>"
+                + "<p>JobSifarish Payouts</p></div>";
+        sendHtml(recipientEmail, "Your payout account confirmation code - JobSifarish", mailBody);
+    }
+
     private void sendHtml(String to, String subject, String html) throws Exception {
         MimeMessage message = emailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");

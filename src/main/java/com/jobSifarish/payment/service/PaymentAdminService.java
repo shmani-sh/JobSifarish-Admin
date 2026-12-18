@@ -1,5 +1,7 @@
 package com.jobSifarish.payment.service;
 
+import com.jobSifarish.payment.report.ReportPeriod;
+import com.jobSifarish.specification.criteria.PaymentCriteria;
 import com.jobSifarish.payment.dto.*;
 // import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.session.entity.LiveSessionDO;
@@ -25,8 +27,15 @@ public interface PaymentAdminService {
     // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
     // void setPaytmGateway(PaytmAdminGateway paytmGateway);
 
-    Page<AdminPaymentItemDTO> listTransactions(String escrowStatus, String disputeStatus,
-                                               String query, int pageNo, int noOfRecords);
+    /**
+     * Filters for the transaction list and the payments CSV. Statuses are checked here (400 when unknown);
+     * {@code paidIn} null means any date.
+     */
+    PaymentCriteria transactionCriteria(String escrowStatus, String disputeStatus, String query, ReportPeriod paidIn,
+                                        Long mentorUserId, Long learnerUserId, String gateway,
+                                        java.util.Set<com.jobSifarish.payment.report.PaymentOutcome> outcomes);
+
+    Page<AdminPaymentItemDTO> listTransactions(PaymentCriteria criteria, int pageNo, int noOfRecords);
 
     AdminPaymentItemDTO getTransaction(Long paymentId);
 

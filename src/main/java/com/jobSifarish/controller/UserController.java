@@ -91,7 +91,7 @@ public class UserController {
     // ---------------------------------------------------------------- directory
 
     @Operation(summary = "Search the user directory",
-            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE, ADMIN.")
+            description = "Status: ALL, ACTIVE, BLOCKED, REPORTED, DELETED. Role: ALL, USER, RECRUITER, FINANCE, OPERATIONS, SUPPORT, COMPLIANCE, ADMIN. Analysis filters: joinedFrom/joinedTo, activeFrom/activeTo, activity (ACTIVE, INACTIVE, NEVER_RETURNED with activeWithinDays), city, state, country, gender, userType (MENTOR, LEARNER), hasPaid, hasBookedSession, googleAccount, memberForMinDays/memberForMaxDays.")
     @GetMapping("/platform-users")
     @IsSupport
     public ResponseEntity<ApiResponse<List<UserSummaryDTO>>> getUsers(
@@ -100,12 +100,13 @@ public class UserController {
             @RequestParam(defaultValue = "ALL") String status,
             @RequestParam(required = false) Boolean mentorVerified,
             @RequestParam(required = false) Boolean emailVerified,
-            @Parameter(description = "userId, fullName, email, rating") @RequestParam(defaultValue = "userId") String sortBy,
+            @org.springdoc.core.annotations.ParameterObject com.jobSifarish.analytics.UserFilter filter,
+            @Parameter(description = "userId, fullName, email, rating, joined, memberFor, lastActive, lastLogin") @RequestParam(defaultValue = "userId") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDir,
             @RequestParam(defaultValue = "1") int pageNo,
             @RequestParam(defaultValue = "10") int noOfRecords) {
         return ResponseEntity.ok(ApiResponse.page("Users retrieved successfully",
-                userService.getUsers(query, role, status, mentorVerified, emailVerified, sortBy, sortDir, pageNo, noOfRecords)));
+                userService.getUsers(query, role, status, mentorVerified, emailVerified, filter, sortBy, sortDir, pageNo, noOfRecords)));
     }
 
     @Operation(summary = "View a user's 360° profile")

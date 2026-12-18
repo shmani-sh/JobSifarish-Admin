@@ -190,6 +190,10 @@ public class UserDO {
     @Column(name = "last_login_at")
     private Long lastLoginAt;
 
+    /** Last time the user used the site; written by the user backend (any signed-in request, at most every 5 minutes). */
+    @Column(name = "last_active_at")
+    private Long lastActiveAt;
+
     public UserDO() {
         this.userStatus = UserStatus.OFFLINE;
         this.userRole = Role.USER;

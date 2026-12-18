@@ -216,7 +216,7 @@ public class PayoutAccountVerifier {
                 replacing ? "Replacement account; payouts allowed after " + allowedAfter : "First payout account", now);
     }
 
-    private static String maskedDestination(MentorPayoutAccountDO account) {
+    public static String maskedDestination(MentorPayoutAccountDO account) {
         return "UPI".equalsIgnoreCase(account.getPayoutMode())
                 ? PayoutAccountCryptoUtil.maskUpi(account.effectiveUpiId())
                 : account.getMaskedAccountNumber();

@@ -32,6 +32,20 @@ public interface PaymentDAO extends JpaRepository<PaymentDO, Long>, JpaSpecifica
 	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
 	Page<PaymentDO> findAll(org.springframework.data.jpa.domain.Specification<PaymentDO> spec, Pageable pageable);
 
+	/** Unpaged list for reports and CSV export, with learner and mentor loaded in the same query. */
+	@Override
+	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
+	List<PaymentDO> findAll(org.springframework.data.jpa.domain.Specification<PaymentDO> spec);
+
+	/** Unpaged, sorted list for CSV export. */
+	@Override
+	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
+	List<PaymentDO> findAll(org.springframework.data.jpa.domain.Specification<PaymentDO> spec, org.springframework.data.domain.Sort sort);
+
+	/** Time of the first payment ever made, for "all time" charts; null when there is none. */
+	@Query("select min(p.paymentTime) from PaymentDO p where p.paymentTime > 0")
+	Long findFirstPaymentTime();
+
 	@EntityGraph(attributePaths = {"paymentByUserDO", "paymentReceivedUserDO"})
 	@Query(value = "select p from PaymentDO p where p.paymentReceivingStatus in ('SESSION_COMPLETED_PAYMENT_PROCESSING', 'CANCEL_COMPENSATION_PROCESSING', 'PAYOUT_FAILED', 'PAYOUT_REVERSED') " +
 			"and (p.disputeStatus is null or p.disputeStatus in ('NONE', 'RESOLVED')) " +

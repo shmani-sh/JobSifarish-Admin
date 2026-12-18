@@ -1,13 +1,22 @@
 package com.jobSifarish.specification;
 
+import com.jobSifarish.analytics.UserFilter;
+import com.jobSifarish.payment.entity.PaymentDO;
+import com.jobSifarish.payment.report.PaymentFigures;
 import com.jobSifarish.security.role.Role;
+import com.jobSifarish.session.entity.LiveSessionDO;
 import com.jobSifarish.specification.criteria.UserCriteria;
 import com.jobSifarish.specification.criteria.UserCriteria.AccountState;
 import com.jobSifarish.user.entity.ReportUserDO;
 import com.jobSifarish.user.entity.UserDO;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
+
+import java.util.Locale;
 
 import static com.jobSifarish.specification.SpecificationSupport.anyContainsIgnoreCase;
 
@@ -62,5 +71,105 @@ public final class UserSpecifications {
 
     public static Specification<UserDO> emailVerified(Boolean verified) {
         return verified == null ? null : (root, q, cb) -> cb.equal(root.get("isEmailVerified"), verified);
+    }
+
+    // ---------------------------------------------------------------- analysis filters
+
+    /** "Last seen": last-active time, or the last login for users with no activity recorded yet. */
+    public static Expression<Long> lastSeen(Root<UserDO> root, CriteriaBuilder cb) {
+        return cb.coalesce(root.<Long>get("lastActiveAt"), root.<Long>get("lastLoginAt"));
+    }
+
+    public static Specification<UserDO> filter(UserFilter.Resolved f) {
+        if (f == null) return null;
+        return Specification.allOf(
+                between("createdAt", f.joinedFrom(), f.joinedTo()),
+                between("createdAt", f.joinedOnOrAfter(), f.joinedOnOrBefore()),
+                seenBetween(f.activeFrom(), f.activeTo()),
+                activity(f.activity(), f.activeSince()),
+                equalsIgnoreCase("city", f.city()),
+                equalsIgnoreCase("state", f.state()),
+                equalsIgnoreCase("country", f.country()),
+                equalsIgnoreCase("gender", f.gender()),
+                userType(f.userType()),
+                hasPaid(f.hasPaid()),
+                hasBookedSession(f.hasBookedSession()),
+                googleAccount(f.googleAccount()));
+    }
+
+    public static Specification<UserDO> between(String field, Long from, Long to) {
+        if (from == null && to == null) return null;
+        return (root, q, cb) -> {
+            Path<Long> v = root.get(field);
+            if (from == null) return cb.lessThanOrEqualTo(v, to);
+            if (to == null) return cb.greaterThanOrEqualTo(v, from);
+            return cb.between(v, from, to);
+        };
+    }
+
+    public static Specification<UserDO> seenBetween(Long from, Long to) {
+        if (from == null && to == null) return null;
+        return (root, q, cb) -> {
+            Expression<Long> seen = lastSeen(root, cb);
+            if (from == null) return cb.lessThanOrEqualTo(seen, to);
+            if (to == null) return cb.greaterThanOrEqualTo(seen, from);
+            return cb.between(seen, from, to);
+        };
+    }
+
+    public static Specification<UserDO> activity(UserFilter.Activity activity, long activeSince) {
+        return switch (activity == null ? UserFilter.Activity.ALL : activity) {
+            case ALL -> null;
+            case ACTIVE -> (root, q, cb) -> cb.greaterThanOrEqualTo(lastSeen(root, cb), activeSince);
+            case INACTIVE -> (root, q, cb) -> {
+                Expression<Long> seen = lastSeen(root, cb);
+                return cb.or(cb.isNull(seen), cb.lessThan(seen, activeSince));
+            };
+            case NEVER_RETURNED -> (root, q, cb) -> {
+                Expression<Long> seen = lastSeen(root, cb);
+                return cb.or(cb.isNull(seen),
+                        cb.lessThanOrEqualTo(seen, cb.sum(cb.coalesce(root.<Long>get("createdAt"), 0L), UserFilter.DAY_MS)));
+            };
+        };
+    }
+
+    public static Specification<UserDO> equalsIgnoreCase(String field, String value) {
+        return value == null ? null
+                : (root, q, cb) -> cb.equal(cb.lower(cb.trim(root.get(field))), value.toLowerCase(Locale.ROOT));
+    }
+
+    public static Specification<UserDO> userType(UserFilter.UserType type) {
+        return switch (type == null ? UserFilter.UserType.ALL : type) {
+            case ALL -> null;
+            case MENTOR -> (root, q, cb) -> cb.isTrue(root.get("mentorVerified"));
+            case LEARNER -> (root, q, cb) -> cb.isFalse(root.get("mentorVerified"));
+        };
+    }
+
+    public static Specification<UserDO> hasPaid(Boolean paid) {
+        if (paid == null) return null;
+        return (root, q, cb) -> {
+            Subquery<Long> payers = q.subquery(Long.class);
+            Root<PaymentDO> p = payers.from(PaymentDO.class);
+            Expression<String> status = cb.upper(cb.trim(p.get("paymentStatus")));
+            payers.select(p.get("paymentByUserDO").get("userId"))
+                    .where(status.in(PaymentFigures.PAID_STATUSES), cb.isNotNull(p.get("paymentTime")), cb.isNotNull(p.get("paymentByUserDO")));
+            return paid ? root.get("userId").in(payers) : cb.not(root.get("userId").in(payers));
+        };
+    }
+
+    public static Specification<UserDO> hasBookedSession(Boolean booked) {
+        if (booked == null) return null;
+        return (root, q, cb) -> {
+            Subquery<Long> learners = q.subquery(Long.class);
+            Root<LiveSessionDO> s = learners.from(LiveSessionDO.class);
+            learners.select(s.get("learner").get("userId")).where(cb.isNotNull(s.get("learner")));
+            return booked ? root.get("userId").in(learners) : cb.not(root.get("userId").in(learners));
+        };
+    }
+
+    public static Specification<UserDO> googleAccount(Boolean google) {
+        return google == null ? null
+                : (root, q, cb) -> google ? cb.isNotNull(root.get("googleId")) : cb.isNull(root.get("googleId"));
     }
 }

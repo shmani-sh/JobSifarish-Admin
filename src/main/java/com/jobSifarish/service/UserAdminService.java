@@ -8,6 +8,10 @@ public interface UserAdminService {
     Page<UserSummaryDTO> getUsers(String query, String role, String status, Boolean mentorVerified,
                                   Boolean emailVerified, String sortBy, String sortDir, int pageNo, int noOfRecords);
 
+    /** Same, with the analysis filters (joined, last seen, activity, place, mentor/learner, payments...). */
+    Page<UserSummaryDTO> getUsers(String query, String role, String status, Boolean mentorVerified, Boolean emailVerified,
+                                  com.jobSifarish.analytics.UserFilter filter, String sortBy, String sortDir, int pageNo, int noOfRecords);
+
     UserDetailDTO getUserDetail(String identifier);
 
     UserSummaryDTO updateUserStatus(String identifier, UserStatusUpdateRequestDTO request);

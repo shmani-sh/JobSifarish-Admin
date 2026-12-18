@@ -2,7 +2,7 @@
 
 > **Architecture:** Standalone Spring Boot 3.3.4 (Java 21) Microservice  
 > **Default Port:** 8080 (`SERVER_PORT`)  
-> **Database:** Shared PostgreSQL (JobSifarishDev / production)  
+> **Database:** PostgreSQL shared with the user app (production: on the server only; development: a local `jobsifarish_dev`)  
 > **API Gateway:** Nginx Reverse Proxy routing `/api/admin/**` -> Port 8080
 
 ---
@@ -35,6 +35,20 @@ mvn clean package -DskipTests
 ```bash
 java -jar target/jobsifarish-admin.jar
 ```
+
+### 3. Local development database
+Development and tests never use the production database: outside the `prod` profile the service refuses to start
+against a database that is not on this computer (`LocalDatabaseGuard`). Tests use in-memory H2.
+
+1. Create `jobsifarish_dev` in your local PostgreSQL and start the **user app (JobSifarish) first**: it creates the
+   shared tables. See its README.
+2. Copy `.env.example` to `.env` (never committed) and set `DB_PASSWORD` to your local postgres password.
+3. Start this service: Flyway adds the admin tables, Hibernate checks the rest (`ADMIN_DDL_AUTO=validate`).
+4. Create your first admin account with the SQL under "First administrator" below.
+
+On the server, `/etc/jobsifarish-admin.env` must set `SPRING_PROFILES_ACTIVE=prod,postgres` and
+`SPRING_DATASOURCE_URL` (localhost on the server), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`:
+there are no production defaults in the code.
 
 ---
 

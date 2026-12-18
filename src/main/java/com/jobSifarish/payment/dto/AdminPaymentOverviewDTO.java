@@ -69,4 +69,8 @@ public class AdminPaymentOverviewDTO {
     private Long mentorsWithPendingDuesCount;
 
     private String currency;
+
+    @Schema(description = "Only when period/from/to is given: money that moved in that period (received, refunded, "
+            + "paid to mentors, commission...). The figures above stay all-time / right now.")
+    private com.jobSifarish.payment.report.dto.PaymentSummaryReportDTO periodSummary;
 }

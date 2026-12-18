@@ -371,8 +371,17 @@ Internal staff live in `public.admin_user_model` and have **one of 5 roles**:
   - `status` (default `ALL`) — `ALL`, `ACTIVE`, `BLOCKED`, `INACTIVE`, `DELETED` (invalid → `400`)
   - `sortBy` (default `adminId`) — `adminId`, `fullName`, `email`, `role`
   - `sortDir` (default `DESC`) — `ASC`, `DESC`
+  - **Analysis filters** (all optional; same on `/api/admin/analytics/users/summary` and `/users/export.csv`, see Module O):
+    - `joinedFrom` / `joinedTo` — joined between (date or `yyyy-MM-ddTHH:mm`, Indian time)
+    - `activeFrom` / `activeTo` — last seen between
+    - `activity` — `ALL`, `ACTIVE` (seen in the last `activeWithinDays` days), `INACTIVE` (not seen in them), `NEVER_RETURNED` (never seen more than 24 h after sign-up)
+    - `activeWithinDays` (default `30`, 1–3650)
+    - `city`, `state`, `country`, `gender` — exact, any letter case
+    - `userType` — `ALL`, `MENTOR` (verified mentors), `LEARNER` (everyone else)
+    - `hasPaid`, `hasBookedSession`, `googleAccount` (booleans)
+    - `memberForMinDays` / `memberForMaxDays` — member for at least / at most N days
   - `pageNo` (default `1`), `noOfRecords` (default `10`)
-- **Response `200 OK`:** Paginated `List<UserSummaryDTO>`.
+- **Response `200 OK`:** Paginated `List<UserSummaryDTO>`. Each user also has `lastActiveAt` (last time they used the site; the last login when nothing was recorded yet), `daysSinceActive`, `memberForDays` and `memberFor` (`"1 year 2 months"`). The 360° profile (14) has the same four fields.
 
 #### 10. Get Staff Account Detail
 - **Endpoint:** `GET /api/admin/staff/{staffId}`
@@ -423,7 +432,7 @@ Internal staff live in `public.admin_user_model` and have **one of 5 roles**:
   - `status` (default `ALL`) — `ALL`, `ACTIVE`, `BLOCKED`, `REPORTED`, `DELETED` (invalid → `400`)
   - `mentorVerified` (optional boolean)
   - `emailVerified` (optional boolean)
-  - `sortBy` (default `userId`) — `userId`, `fullName` (`name`), `email`, `rating` (`overallRating`)
+  - `sortBy` (default `userId`) — `userId`, `fullName` (`name`), `email`, `rating` (`overallRating`), `joined`, `memberFor` (longest members first with `DESC`), `lastActive`, `lastLogin`
   - `sortDir` (default `DESC`) — `ASC`, `DESC`
   - `pageNo` (default `1`), `noOfRecords` (default `10`)
 - **Response `200 OK`:** Paginated `List<UserSummaryDTO>`.
@@ -774,6 +783,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 #### 42. List Payment Transactions
 - **Endpoint:** `GET /api/admin/payment/transactions`
 - **Query Params:** `escrowStatus` (default `ALL`), `disputeStatus` (default `ALL`), `query` (orderId, gatewayPaymentId, learner/mentor email), `pageNo` (default `1`), `noOfRecords` (default `20`).
+- **Optional filters (since 18 Dec 2026):** payment date as `period` (see 45.1) or `from` + `to` (`YYYY-MM-DD`, IST, both days included); `mentorUserId` (one mentor's payments); `learnerUserId` (one learner's payments); `gateway` (e.g. `CASHFREE`); `outcome` (cancelled, refunded..., see 45.1). User ids are the `userId` values this API returns (numeric ids also work). Without a date filter, all dates are listed. Newest first.
 - **Response `200 OK`:** Paginated `List<AdminPaymentItemDTO>`.
 
 #### 43. Get Single Payment Transaction
@@ -783,11 +793,103 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 #### 44. Get Financial Overview
 - **Endpoint:** `GET /api/admin/payment/overview` *(alias: `GET /api/admin/payment/summary`)*
 - **Response `200 OK` (`AdminPaymentOverviewDTO`):** Returns stage breakdown cards (`paymentReceived`, `paymentProcessed`, `paymentCompleted`, `paymentPending`, `paymentDisputed`, `refundPending`, `refunded`, `refundFailed` — each `{ amount, count, description }`) plus flat totals (`totalGrossVolume`, `totalPlatformCommissionEarned`, `totalPlatformCommissionPending`, `totalNetDisbursed`, `totalGatewayChargesCollected`, `totalMentorPendingDues`, `mentorsWithPendingDuesCount`, `currency`).
+- **Optional `period` or `from` + `to` (since 18 Dec 2026):** the response also gets `periodSummary` = the same object as 45.2 (money that moved in that period; `outcome` narrows it). Without them, the response is unchanged. The cards above always stay all-time / right now.
 
 #### 45. Gateway Fee Reconciliation Report
 - **Endpoint:** `GET /api/admin/payment/gateway-fees`
 - **Query Params:** `from` (`YYYY-MM-DD`, optional; defaults to 1st of current IST month), `to` (`YYYY-MM-DD`, optional; defaults to today IST; must be `>= from`).
 - **Response `200 OK` (`GatewayFeeReportDTO`):** `from`, `to`, `payments`, `paymentsWithFeeData`, `collectedFromLearners`, `actualGatewayFees`, `actualGatewayTax`, `netDifference`, `paymentsWhereFeeExceededCharge`, `byMethod` (`method`, `payments`, `amountPaid`, `collectedFromLearners`, `actualGatewayFees`, `actualFeePercent`, `difference`), `largestShortfalls` (top 20 shortfalls).
+
+#### 45.1 Payment Reports: Periods, Outcomes and Dates
+All report endpoints (45.2 – 45.8) are read-only, **`ADMIN` and `FINANCE` only**, and take the same filters:
+- **`period`:** `TODAY`, `YESTERDAY`, `WEEK` (Monday to today), `LAST_WEEK` (Monday to Sunday), `MONTH` (1st to today), `LAST_MONTH`, `YEAR` (1 Jan to today), `LAST_7_DAYS`, `LAST_30_DAYS`, `ALL`, `CUSTOM`.
+- **`from` + `to`**: any range; giving them without `period` means `CUSTOM`. Each is a date (`2026-12-01`, whole day) or a date with a time (`2026-12-01T10:30`, Indian time; a space instead of `T` works too). A `to` with a time includes that whole minute. Both ends are included. `to` before `from`, or a bad date → `400`.
+- **`outcome`** (optional): only payments with one of these outcomes. Comma-separated (`outcome=REFUNDED,CANCELLED_BY_LEARNER`) or repeated (`outcome=REFUNDED&outcome=DISPUTED`). Empty = all payments. Unknown value → `400`.
+
+| `outcome` | Meaning |
+|---|---|
+| `PAID_OUT` | session done, mentor paid |
+| `AWAITING_PAYOUT` | session done (or cancellation compensation due), mentor not paid yet |
+| `UPCOMING` | paid, session has not happened yet |
+| `CANCELLED_BY_LEARNER` | learner cancelled |
+| `CANCELLED_BY_MENTOR` | mentor cancelled or did not show up |
+| `REFUNDED` | a refund was completed |
+| `REFUND_IN_PROGRESS` | a refund was started and has not completed, or it failed |
+| `DISPUTED` | open dispute |
+| `UNPAID` | order created, never paid (lists and CSV; reports count it only in `byOutcome`) |
+
+A payment can have more than one outcome: a refunded learner cancellation is `CANCELLED_BY_LEARNER` **and** `REFUNDED`.
+
+- All dates are **Indian time (IST)**.
+- **Each figure counts on the day it happened:** a payment on the day the learner paid; a refund on the day it was completed; a mentor payout on the day an admin released it (commission is earned then too). Orders that were never paid are not counted in the money totals.
+
+Shared object **`totals`** (`PeriodTotalsDTO`), amounts in INR:
+
+| Field | Meaning |
+|---|---|
+| `received` `{count, amount}` | learner payments received |
+| `refunded` `{count, amount}` | refunds completed |
+| `netReceived` | `received - refunded` |
+| `paidToMentors` `{count, amount}` | payouts released to mentors |
+| `commissionEarned` `{count, amount}` | our commission on those payouts (cancelled sessions earn none) |
+| `cancellationFeesKept` `{count, amount}` | fee kept when a learner cancelled |
+| `mentorPenalties` `{count, amount}` | penalty charged to a mentor who cancelled / did not show up (collected through mentor dues) |
+| `platformEarnings` | `commissionEarned + cancellationFeesKept + mentorPenalties` |
+| `gatewayFeesCollected` | gateway charge collected from learners on the payments received |
+| `gatewayFeesActual` | fee + tax Cashfree really charged on them (where known) |
+
+Shared object **`byOutcome`**: the payments **made in the period**, by what has happened to them so far: one `{count, amount}` per outcome (all 9 keys, zeros included; amount = what the learner paid). Example: `"CANCELLED_BY_LEARNER": {"count": 5, "amount": 4000.0}`.
+
+Shared object **`period`**: `{ "period": "MONTH", "from": "2026-12-01", "to": "2026-12-18" }` (`from` is empty for `ALL`). When the range was asked with a time, `from` / `to` come back as `2026-12-01T10:30`. Responses also echo `outcomes` (the filter used; empty = all).
+
+#### 45.2 Payment Totals for a Period
+- **Endpoint:** `GET /api/admin/payment/reports/summary?period=MONTH` (default: `MONTH`), optional `outcome`.
+- **Response `200 OK`:** `{ "period", "outcomes", "totals", "byOutcome" }`
+- Example: "how much did learners cancel this month?" → `?period=MONTH&outcome=CANCELLED_BY_LEARNER`.
+
+#### 45.3 Earnings Chart Data (per day, week, month or year)
+- **Endpoint:** `GET /api/admin/payment/reports/earnings?period=MONTH&groupBy=DAY`
+- **Query Params:** period / `from` + `to` (default `MONTH`), `groupBy` = `HOUR`, `DAY` (default), `WEEK` (Monday to Sunday), `MONTH` or `YEAR`, optional `outcome`. At most 400 rows (`400` otherwise: pick a shorter period or a bigger group). With `period=ALL` the chart starts at the first payment ever.
+- **Response `200 OK`:** `{ "period", "groupBy", "outcomes", "buckets": [ { "label", "from", "to", "totals" } ], "total" }`. Oldest first. Empty days / weeks / months / years are included with zeros, so a chart has no gaps. The first and last bucket are cut to the period. Labels: `2026-12-18 10:00` (hour), `2026-12-18` (day), `2026-12-14 to 2026-12-20` (week), `2026-12` (month), `2026` (year). Bucket `from` / `to` are dates for whole days and `yyyy-MM-ddTHH:mm` for hours or a range with a time.
+
+#### 45.4 Mentor-wise Report
+- **Endpoint:** `GET /api/admin/payment/reports/mentors?period=MONTH`
+- **Query Params:** period / `from` + `to` (default `MONTH`), optional `outcome`, `query` (name or email contains), `sortBy` = `LEARNERS_PAID` (default), `PAID_TO_MENTOR`, `COMMISSION`, `REFUNDED`, `AWAITING_PAYOUT`, `SESSIONS`, `NAME`; `pageNo`, `noOfRecords` (max 100).
+- **Response `200 OK`:** paginated list of mentors who had activity in the period: `mentorUserId`, `name`, `email`, `paidSessions`, `learnersPaid`, `refunded`, `commissionEarned`, `cancellationFeesKept`, `mentorPenalties`, `paidToMentor`, `payoutsReleased`, and **right now**: `awaitingPayoutNow`, `heldForUpcomingSessionsNow`, `pendingDuesNow`.
+
+#### 45.5 Learner-wise Report
+- **Endpoint:** `GET /api/admin/payment/reports/learners?period=MONTH`
+- **Query Params:** as 45.4; `sortBy` = `PAID` (default), `REFUNDED`, `NET_SPENT`, `PAYMENTS`, `CANCELLATIONS`, `NAME`.
+- **Response `200 OK`:** paginated list of learners who paid or got a refund in the period: `learnerUserId`, `name`, `email`, `payments`, `paid`, `refunds`, `refunded`, `netSpent`, `cancelledByLearner`, `heldForUpcomingSessionsNow`.
+
+#### 45.6 One Mentor / One Learner (user id in the path)
+Use the `userId` this API returns (`mentorUserId` / `learnerUserId` in 45.4 / 45.5, or `mentor.userId` / `learner.userId` on a payment); a numeric id also works. Unknown user → `404`. Every endpoint takes period / `from` + `to` and `outcome`.
+
+| Endpoint | What | Default period |
+|---|---|---|
+| `GET /api/admin/payment/reports/mentors/{mentorUserId}` | summary: `{ role, userId, name, email, period, outcomes, totals, byOutcome, now, pendingDuesNow }` | `ALL` |
+| `GET /api/admin/payment/reports/mentors/{mentorUserId}/earnings` | chart, as 45.3 (`groupBy`), with `userId` | `MONTH` |
+| `GET /api/admin/payment/reports/mentors/{mentorUserId}/transactions` | their payments, newest first, paginated; also `escrowStatus`, `disputeStatus`, `query`, `gateway` | any date |
+| `GET /api/admin/payment/reports/mentors/{mentorUserId}/export/transactions.csv` | their payments as CSV (45.7) | `ALL` |
+| `GET /api/admin/payment/reports/mentors/{mentorUserId}/export/payouts.csv` | their payouts as CSV (45.8) | `ALL` |
+| `GET /api/admin/payment/reports/learners/{learnerUserId}` | summary (no `pendingDuesNow`) | `ALL` |
+| `GET /api/admin/payment/reports/learners/{learnerUserId}/earnings` | chart | `MONTH` |
+| `GET /api/admin/payment/reports/learners/{learnerUserId}/transactions` | their payments | any date |
+| `GET /api/admin/payment/reports/learners/{learnerUserId}/export/transactions.csv` | their payments as CSV | `ALL` |
+
+`now` = money waiting right now: `heldForUpcomingSessions`, `awaitingPayout`, `disputed`, `refundsInProgress` (each `{count, amount}`).
+
+#### 45.7 Download Payments as CSV
+- **Endpoint:** `GET /api/admin/payment/export/transactions.csv`
+- **Query Params:** period / `from` + `to` (payment date; default `MONTH`), `outcome`, and the same filters as 42: `escrowStatus`, `disputeStatus`, `query`, `mentorUserId`, `learnerUserId`, `gateway`.
+- **Response `200 OK`:** a file (`text/csv`, `Content-Disposition: attachment; filename="jobsifarish-payments_2026-12-01_to_2026-12-18.csv"`), one row per payment, oldest first. Columns: Payment ID, Order ID, Gateway payment ID, Gateway, Paid on (IST), Learner, Learner email, Mentor, Mentor email, Amount paid, Gateway charge, Session amount, Commission, Mentor share, Payment status, Escrow status, Dispute status, Refund amount, Refund status, Refund completed on (IST), Cancelled by, Cancellation fee, Payout released on (IST), Payout reference, **Outcome** (e.g. `Cancelled by learner; Refunded`).
+- Opens directly in Excel. At most 50,000 rows (`400` otherwise). Each download is recorded in the admin audit log (`PAYMENT_REPORT_EXPORTED`, with the filters and row count).
+- **Frontend:** call with the `Authorization` header and save the response as a file (e.g. `fetch` → `blob()` → download link); a plain `<a href>` will not send the token.
+
+#### 45.8 Download Mentor Payouts as CSV
+- **Endpoint:** `GET /api/admin/payment/export/payouts.csv`
+- **Query Params:** period / `from` + `to` (release date; default `MONTH`), `mentorUserId` (optional), `outcome` (optional).
+- **Response `200 OK`:** CSV, one row per payout released in the period: Payment ID, Released on (IST), Mentor, Mentor email, Mentor share, Commission, Learner paid, Learner, Payout method, Payout reference (UTR / UPI), Released by, Remarks, Order ID. No bank or UPI numbers. Audited like 45.7.
 
 #### 46. Get Global Platform Commission Rate
 - **Endpoint:** `GET /api/admin/payment/commission`
@@ -958,8 +1060,35 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 #### 66. Verify a Payout Account Manually
 - **Endpoint:** `POST /api/admin/payment/payout-accounts/{accountId}/verify`
 - **Request Body (optional `VerifyPayoutAccountRequestDTO`):** `{ "adminNotes": "Cancelled cheque & PAN matched" }` (max 500 chars)
-- **Side Effects:** Marks account `VERIFIED` and sets it as the mentor's primary payout destination.
+- **Side Effects:** Approves the account at once: marks it `VERIFIED`, ends the 24-hour wait (payouts can start now) and sets it as the mentor's primary payout destination. No second "account added" e-mail. Recorded in the audit log with `adminNotes`.
 - **Response `200 OK`:** `AdminPayoutAccountDTO`.
+
+#### 66b. Confirm a Payout Account by Phone with a One-Time Code (ADMIN, FINANCE)
+For when staff want the mentor's own confirmation before activating early: staff send a code to the mentor's e-mail, call the mentor, the mentor reads the code out, staff enter it, and the account is `VERIFIED` at once. The path uses the **mentor's user id** (the encoded `mentorUserId` the admin API returns, a plain number, or e-mail); it always works on the mentor's **current** payout account, so a code can never activate an old or replaced account.
+
+**Rules:** 6-digit code, valid **10 minutes**, **3 wrong tries** then the code is blocked. At most **3 codes per mentor in 30 minutes** (then wait for the cooldown) and **one per minute**. A new code cancels the previous one. Only a hash of the code is stored; staff never see it. The account must be `PENDING` (`409` otherwise).
+
+- **Status:** `GET /api/admin/payment/mentor/{mentorUserId}/payout-account/otp`
+  - **Response `200 OK` (`PayoutAccountOtpStatusDTO`):**
+    ```json
+    {
+      "mentorUserId": "aB3xK9", "mentorName": "Asha Rao", "mentorPhone": "9876543210", "sentTo": "as***@gmail.com",
+      "accountId": 42, "account": "XXXX4321", "accountStatus": "PENDING",
+      "codeStatus": "ACTIVE", "codeSentAt": 1797487403123, "codeExpiresAt": 1797488003123, "triesLeft": 3,
+      "sentBy": "finance@jobsifarish.com", "comment": "Mentor called support, wants payouts today",
+      "codesSentRecently": 1, "maxCodes": 3, "cooldownMinutes": 30, "nextCodeAllowedAt": 1797487463123
+    }
+    ```
+  - `codeStatus`: `NONE`, `ACTIVE`, `VERIFIED`, `EXPIRED`, `LOCKED` (3 wrong tries) or `REPLACED` (a newer code was sent, or the account changed). `triesLeft` only while `ACTIVE`. `nextCodeAllowedAt` is `null` when a code can be sent now; otherwise disable **Send code** until then.
+- **Send a code:** `POST /api/admin/payment/mentor/{mentorUserId}/payout-account/otp`
+  - **Body:** `{ "comment": "Mentor called support, wants payouts today" }` (required, 5–500 chars, kept in the audit log).
+  - **Response `200 OK`:** the status above; `message` is "Code sent to the mentor's e-mail as***@gmail.com".
+  - **Errors:** `409` account not `PENDING` / no account / no e-mail; `429` too soon or 3 codes already sent (message says when the next is allowed); `503` the e-mail could not be sent (does not count towards the limit).
+- **Enter the code:** `POST /api/admin/payment/mentor/{mentorUserId}/payout-account/otp/verify`
+  - **Body:** `{ "otp": "482913" }`
+  - **Response `200 OK`:** `AdminPayoutAccountDTO` with `verificationStatus: "VERIFIED"`; payouts can start at once. The mentor gets the usual in-app "account verified" notice.
+  - **Errors (`400`):** "Wrong code. 2 tries left." / "...1 try left." / "Wrong code. Too many wrong tries: this code is now blocked. Send a new code." / "This code has expired. Send a new code." / "There is no active code for this mentor. Send a new code." **`409`** when the mentor changed the account after the code was sent.
+- **Audit log:** `PAYOUT_ACCOUNT_OTP_SENT` (with the comment), `PAYOUT_ACCOUNT_VERIFIED_BY_OTP`, `PAYOUT_ACCOUNT_OTP_LOCKED`.
 
 #### 66a. Reject a Payout Account Manually
 - **Endpoint:** `POST /api/admin/payment/payout-accounts/{accountId}/reject`
@@ -1127,6 +1256,74 @@ raw numeric ID.
 
 ---
 
+### Module O: User Analytics (who joined, who is active, how long they stay)
+All under `/api/admin/analytics`, read-only. Periods work like the payment reports (45.1): `period` (`TODAY` … `ALL`, `CUSTOM`) or `from` + `to` as a date or `yyyy-MM-ddTHH:mm` (Indian time). Chart `buckets` are oldest first, with zeros for empty points; `groupBy` = `HOUR`, `DAY`, `WEEK`, `MONTH`, `YEAR` (at most 400 points).
+
+**Where the data comes from**
+- **Joined:** the sign-up time of the account.
+- **Last seen (`lastActiveAt`):** the user backend updates it on any signed-in request, at most every 5 minutes. For users with nothing recorded yet (before this release), the last login is used.
+- **Time on site:** the website sends a signal once a minute while a page is open and visible (see the user backend guide). Each signal adds one minute, kept per user per day (Indian time). So it exists only **from the day this release is live**, and a range with a time is widened to whole days. `HOUR` charts are not available for it.
+- **Active / inactive:** active = seen in the last `activeWithinDays` days (default 30). `NEVER_RETURNED` = never seen more than 24 hours after signing up (also counted as inactive).
+
+#### O1. Platform Overview of Any Period
+- **Endpoint:** `GET /api/admin/analytics/overview?period=MONTH` (default `MONTH`; e.g. `?from=2026-12-01T09:00&to=2026-12-01T18:00`)
+- **Access:** any staff (`@IsAnyStaff`); `payments` only for `ADMIN` and `FINANCE` (left out for others).
+- **Response `200 OK` (`PlatformOverviewDTO`):**
+  ```json
+  {
+    "period": { "period": "MONTH", "from": "2026-12-01", "to": "2026-12-18" },
+    "users": { "newUsers": 42, "activeUsers": 310, "minutesOnSite": 18450, "timeOnSite": "307 h 30 min", "mentorRequests": 6, "mentorsApproved": 4 },
+    "jobs": { "jobsPosted": 18, "applications": 95 },
+    "sessions": { "booked": 30, "completed": 21, "cancelled": 3 },
+    "safety": { "userReports": 2, "jobReports": 1, "paymentDisputes": 0, "contactRequests": 7, "testimonials": 5 },
+    "payments": { "period": {}, "outcomes": [], "totals": {}, "byOutcome": {} }
+  }
+  ```
+  - `sessions.booked` = requests created in the period; `completed` = completed sessions scheduled in it; `cancelled` = cancelled in it. `mentorsApproved` = approved in the period. `payments` = the same object as 45.2.
+
+#### O2. User Counts (with all the list filters)
+- **Endpoint:** `GET /api/admin/analytics/users/summary`
+- **Access:** any staff.
+- **Query Params:** the same as `GET /api/admin/platform-users` (13): `query`, `role`, `status`, `mentorVerified`, `emailVerified` and all the analysis filters (`joinedFrom`, `activity`, `city`, `userType`, `memberForMinDays`, …).
+- **Response `200 OK` (`UserCountsDTO`):**
+  ```json
+  {
+    "total": 1250, "active": 610, "inactive": 640, "neverReturned": 180, "activeWithinDays": 30,
+    "blocked": 4, "deleted": 11, "mentors": 85, "learners": 1165, "emailVerified": 1190, "googleAccounts": 700,
+    "paid": 230, "bookedSession": 260,
+    "memberFor": { "UNDER_1_MONTH": 42, "1_TO_3_MONTHS": 110, "3_TO_6_MONTHS": 200, "6_TO_12_MONTHS": 380, "OVER_1_YEAR": 518 }
+  }
+  ```
+  Example: "how many mentors from Maharashtra joined this year and are still active?" → `?userType=MENTOR&state=Maharashtra&joinedFrom=2026-01-01&activity=ACTIVE`. Click a number to open the list (13) with the same filters.
+
+#### O3. New Users (sign-ups)
+- **Endpoint:** `GET /api/admin/analytics/users/signups?period=LAST_30_DAYS&groupBy=DAY` (default: last 30 days by day; `groupBy=HOUR` for one day, e.g. `?period=TODAY&groupBy=HOUR`)
+- **Access:** any staff.
+- **Response `200 OK` (`SignupReportDTO`):** `{ "period", "groupBy", "newUsers", "emailVerified", "googleAccounts", "becameMentors", "activeNow", "neverReturned", "byState": {"Maharashtra": 12, "Not given": 3}, "byCity": {...}, "buckets": [ { "label", "from", "to", "count" } ] }`. `becameMentors` / `activeNow` (seen in the last 30 days) / `neverReturned` describe the new users of the period as they are today. `byState` / `byCity`: top 10.
+
+#### O4. Time on Site, Whole Platform
+- **Endpoint:** `GET /api/admin/analytics/usage?period=LAST_30_DAYS&groupBy=DAY` (`DAY`, `WEEK`, `MONTH`, `YEAR`; `HOUR` → `400`)
+- **Access:** any staff.
+- **Response `200 OK` (`UsageReportDTO`):** `{ "period", "groupBy", "totalMinutes": 18450, "totalTime": "307 h 30 min", "activeUsers": 310, "activeUserDays": 1900, "avgMinutesPerUser": 59.5, "avgMinutesPerActiveDay": 9.7, "buckets": [ { "label", "from", "to", "minutes", "time", "activeUsers" } ] }`. `activeUsers` = different users who used the site (per point and in total). `avgMinutesPerActiveDay` = average time per user on a day they came.
+
+#### O5. Users by Time on Site
+- **Endpoint:** `GET /api/admin/analytics/usage/users?period=LAST_30_DAYS&sortBy=MINUTES&pageNo=1&noOfRecords=20`
+- **Access:** `ADMIN`, `OPERATIONS`, `COMPLIANCE`, `SUPPORT` (`@IsSupport`, shows names and e-mails).
+- **Query Params:** period / `from` + `to`; `sortBy` = `MINUTES` (default), `DAYS`, `AVG_PER_DAY`, `LAST_ACTIVE` (most first); `query` searches name and e-mail.
+- **Response `200 OK`:** paginated `UserUsageRowDTO`: `{ "userId", "numericId", "fullName", "email", "mentor", "minutes": 260, "time": "4 h 20 min", "daysActive": 12, "avgMinutesPerActiveDay": 21.7, "firstSeenAt", "lastActiveAt", "joinedAt", "memberFor": "1 year 2 months" }`. Only users who used the site in the period.
+
+#### O6. One User's Time on Site
+- **Endpoint:** `GET /api/admin/analytics/users/{userId}/usage?period=LAST_30_DAYS&groupBy=DAY`
+- **Access:** `@IsSupport`. **Path:** `userId` (HashID, numeric or e-mail; unknown → `404`).
+- **Response `200 OK`:** `UsageReportDTO` (as O4) with `userId` set. Show it on the 360° profile next to `memberFor` and `lastActiveAt`.
+
+#### O7. Download Users as CSV
+- **Endpoint:** `GET /api/admin/analytics/users/export.csv` (same filters as O2)
+- **Access:** **`ADMIN` only** (contains e-mails and phone numbers). Audited as `USER_REPORT_EXPORTED`. Up to 50,000 rows (`400` otherwise: add filters).
+- **File:** `jobsifarish-users_2026-12-18.csv`, UTF-8 with BOM (opens correctly in Excel). Columns: User ID, Name, Email, Phone, Role, City, State, Country, Gender, Mentor, Email verified, Google account, Joined on (IST), Member for, Last active (IST), Days since active, Activity (last N days: Active / Inactive / Never returned), Time on site, last N days (minutes), Blocked, Deleted. N = `activeWithinDays` (default 30).
+
+---
+
 ## 5. End-to-End Frontend Workflows
 
 ### Workflow 1: Releasing a Mentor Payout
@@ -1147,6 +1344,7 @@ raw numeric ID.
    - Display unmasked bank account, IFSC, UPI, PAN strictly in transient component state (clear on modal unmount!).
 4. If already `VERIFIED` and support needs to re-check bank details, prompt for a ≥10-char reason modal → call `POST /api/admin/payment/payout-accounts/{accountId}/reveal`.
 5. Click **Confirm now** (ends the 24-hour wait; payouts can start at once) → `POST /api/admin/payment/payout-accounts/{accountId}/verify`, OR **Reject Account** with mandatory reason (≤300 chars) → `POST /api/admin/payment/payout-accounts/{accountId}/reject`.
+6. Or **Confirm by phone** (section 66b): show `mentorPhone` from `GET .../mentor/{mentorUserId}/payout-account/otp`, ask for a comment, **Send code**, call the mentor, type the code they read out → **Verify**. Show `triesLeft`, the expiry countdown and `nextCodeAllowedAt`.
 
 ### Workflow 3: Unified Dispute Triage
 1. Dashboard/badge calls `GET /api/admin/disputes/counts`.

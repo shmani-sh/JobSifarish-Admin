@@ -79,4 +79,16 @@ public class UserSummaryDTO {
 
     @Schema(description = "Last successful login timestamp in epoch milliseconds", example = "1730000000000")
     private Long lastLoginAt;
+
+    @Schema(description = "Last time the user used the site (epoch ms); the last login when no activity was recorded yet")
+    private Long lastActiveAt;
+
+    @Schema(description = "Whole days since lastActiveAt", example = "3")
+    private Long daysSinceActive;
+
+    @Schema(description = "Whole days since the account was created", example = "412")
+    private Long memberForDays;
+
+    @Schema(description = "How long the user has been a member", example = "1 year 1 month")
+    private String memberFor;
 }
