@@ -71,7 +71,12 @@ public class PayoutAccountVerifier {
             return account;
         }
         UserDO mentor = account.getUser();
-        boolean replacing = isReplacement(mentor, account);
+        // Since 18 Dec 2026 the user backend announces every new account to the mentor (e-mail + in-app) and
+        // keeps it PENDING for 24 h with the end time in payoutsAllowedAfter. Confirming such an account here
+        // ends that wait early: no second cool-off and no second alert.
+        boolean alreadyAnnounced = "PENDING".equalsIgnoreCase(account.getVerificationStatus())
+                && account.getPayoutsAllowedAfter() != null;
+        boolean replacing = isReplacement(mentor, account) && !alreadyAnnounced;
         if (!"VERIFIED".equalsIgnoreCase(account.getVerificationStatus()) || replacing) {
             markVerified(account, mentor, now, replacing);
         }

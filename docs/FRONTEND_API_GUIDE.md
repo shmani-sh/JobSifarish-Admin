@@ -926,9 +926,9 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 - **Endpoint:** `GET /api/admin/payment/mentor/{mentorUserId}/payout-account`
 - **Response `200 OK` (`MentorPayoutAccountAdminDTO`):** Masked account summary (`maskedAccountNumber`, `ifscCode`, `upiId`, `maskedPanNumber`, `verificationStatus`, `isPrimary`, gateway IDs).
 
-#### 62. List Pending Primary Payout Accounts (KYC Queue)
+#### 62. List Payout Accounts Still Inside Their 24 Hours
 - **Endpoint:** `GET /api/admin/payment/payout-accounts/pending`
-- **Response `200 OK`:** `List<AdminPayoutAccountDTO>` (all numbers masked; includes `bankRegisteredName` and `bankNameMatchesProfile` boolean indicator).
+- **Response `200 OK`:** `List<AdminPayoutAccountDTO>` (all numbers masked). There is no bank check, so `bankRegisteredName` and `bankNameMatchesProfile` are empty. A new account is `PENDING` for 24 hours after the mentor adds it (they are e-mailed) and then becomes `VERIFIED` by itself.
 
 #### 63. List Payout Accounts by Verification Status
 - **Endpoint:** `GET /api/admin/payment/payout-accounts`
@@ -1138,14 +1138,15 @@ raw numeric ID.
 3. Finance operator transfers money via bank/UPI externally, enters transfer reference & method (`BANK_TRANSFER` | `UPI`), and submits `POST /api/admin/payment/payouts/{paymentId}/disburse`.
 4. Refresh queue (`eligible`) and optionally show `GET /api/admin/payment/transactions/{paymentId}/audit-logs`.
 
-### Workflow 2: Mentor Bank / KYC Verification
+### Workflow 2: Payout Account Problems (no bank check)
+0. Nothing is required: a mentor's new bank/UPI account becomes `VERIFIED` by itself 24 hours after it is added, unless staff reject it. The mentor is responsible for correct details. Use this flow only when a mentor reports a problem (for example "I didn't add this account").
 1. Load `GET /api/admin/payment/payout-accounts?status=PENDING` (or `/payout-accounts/pending`).
-2. Highlight `bankNameMatchesProfile === false` as a review warning badge.
+2. (`bankNameMatchesProfile` is empty: there is no bank check.)
 3. Operator clicks **Inspect KYC**:
    - Call `GET /api/admin/payment/payout-accounts/{accountId}` (stores no cache; returns `fullDetails` automatically if `PENDING`/`FAILED`).
    - Display unmasked bank account, IFSC, UPI, PAN strictly in transient component state (clear on modal unmount!).
 4. If already `VERIFIED` and support needs to re-check bank details, prompt for a ≥10-char reason modal → call `POST /api/admin/payment/payout-accounts/{accountId}/reveal`.
-5. Click **Approve & Mark Primary** → `POST /api/admin/payment/payout-accounts/{accountId}/verify`, OR **Reject Account** with mandatory reason (≤300 chars) → `POST /api/admin/payment/payout-accounts/{accountId}/reject`.
+5. Click **Confirm now** (ends the 24-hour wait; payouts can start at once) → `POST /api/admin/payment/payout-accounts/{accountId}/verify`, OR **Reject Account** with mandatory reason (≤300 chars) → `POST /api/admin/payment/payout-accounts/{accountId}/reject`.
 
 ### Workflow 3: Unified Dispute Triage
 1. Dashboard/badge calls `GET /api/admin/disputes/counts`.

@@ -114,6 +114,26 @@ class PayoutAccountVerifierFlowTest {
     }
 
     @Test
+    void manualApproval_ofAChangedAccountInsideIts24HourWait_paysFromNow_withoutASecondAlert() {
+        // The user backend already e-mailed the mentor and set the 24-hour wait when the account was added.
+        MentorPayoutAccountDO old = account(1L, "VERIFIED", false, "XXXX9999");
+        MentorPayoutAccountDO waiting = account(5L, "PENDING", true, "XXXX5555");
+        waiting.setPayoutsAllowedAfter(NOW + 20 * 3_600_000L);
+        when(dao.findById(5L)).thenReturn(Optional.of(waiting));
+        when(dao.existsByUserAndVerificationStatusAndIdNot(mentor, "VERIFIED", 5L)).thenReturn(true);
+        when(dao.findByUserOrderByUpdatedAtDesc(mentor)).thenReturn(List.of(waiting, old));
+
+        verifier.verifyManually(5L, admin, "Mentor confirmed by phone", NOW);
+
+        assertEquals("VERIFIED", waiting.getVerificationStatus());
+        assertTrue(waiting.isPrimary());
+        assertEquals(NOW, waiting.getPayoutsAllowedAfter(), "the admin ends the wait early");
+        verify(email, never()).sendPayoutAccountChangedEmail(any(), any(), any(), anyLong());
+        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(5L),
+                contains("verified"));
+    }
+
+    @Test
     void manualRejection_ofPendingAccount_marksFailedClearsPrimaryAuditsAndAlerts() {
         MentorPayoutAccountDO pending = account(4L, "PENDING", true, "XXXX4444");
         var adminAudit = mock(com.jobSifarish.audit.AdminAuditService.class);

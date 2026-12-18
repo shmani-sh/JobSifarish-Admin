@@ -17,7 +17,7 @@ Status: ✅ **Done** · 🟡 **Partly done / to confirm** · ⬜ **Open**
 
 **Where we are (18 Dec 2026):** Cashfree is the only payment gateway (sandbox for now). The admin panel handles
 Cashfree payout checks, refunds and refund status; payouts are released by hand with a bank UTR / UPI reference,
-and new mentor bank/UPI accounts are checked by staff (payout KYC). What still blocks real money is mostly
+and mentor bank/UPI accounts are not checked at all: the mentor is responsible for them, is e-mailed when one is added, and it becomes active after 24 hours unless someone objects (staff can reject or confirm early). What still blocks real money is mostly
 checking and configuration on the server (A1, A2, A5, A7) and the admin frontend (A6).
 
 ---
@@ -33,7 +33,7 @@ checking and configuration on the server (A1, A2, A5, A7) and the admin frontend
 | A3 | **Move the JWT signing key out of `JwtUtils`** into an env variable (`ADMIN_JWT_SECRET`), different from the user app's key. | A hard-coded key lets anyone with repo access mint an admin token. | S | ✅ `jwt.secret=${ADMIN_JWT_SECRET}`; keys shorter than 64 bytes are refused. |
 | A4 | **Check the user backend** for anything that still auto-pays mentors or overwrites `paymentReceivingStatus`, and confirm it understands `REFUND_PENDING`, `REFUND_FAILED` and the `job_reportdo.status` values. | Every payout must need admin approval. | S | 🟡 Payouts: done (18 Dec 2026 the user backend has no payout provider and holds every payout for an admin to release). The status-value check is still to do. |
 | A5 | **Seed the first ADMIN** with the SQL template in the README, then create staff through `POST /api/admin/auth/signup`. | Public signup is closed, so there is no other way in. | S | 🟡 Confirm the staff accounts that exist on the server. |
-| A6 | **Update the admin frontend** to the current API: Cashfree payments, payout KYC, settings screen (incl. escrow hold hours), staff roles; `payoutMethod` is only `BANK_TRANSFER` or `UPI`. | Several endpoints and response shapes changed, so the current frontend will break on them. | M | ⬜ Frontend work; see `docs/FRONTEND_API_GUIDE.md`. |
+| A6 | **Update the admin frontend** to the current API: Cashfree payments, payout accounts (24-hour rule), settings screen (incl. escrow hold hours), staff roles; `payoutMethod` is only `BANK_TRANSFER` or `UPI`. | Several endpoints and response shapes changed, so the current frontend will break on them. | M | ⬜ Frontend work; see `docs/FRONTEND_API_GUIDE.md`. |
 | A7 | **Production configuration:** `SWAGGER_ENABLED=false`, `ADMIN_CORS_ALLOWED_ORIGINS`, `ADMIN_TRUSTED_PROXIES` (must match nginx), Redis reachable from the app, `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY` / `CASHFREE_ENVIRONMENT`. | Without Redis, rate limits and login lockout fall back to per-instance memory. A wrong proxy list means wrong client IPs in the audit log and rate limiter. | S | 🟡 Confirm in `/etc/jobsifarish-admin.env`; switch Cashfree to production keys at go-live. |
 
 ### P1 – Soon after go-live
@@ -66,7 +66,7 @@ checking and configuration on the server (A1, A2, A5, A7) and the admin frontend
 | # | Feature | What it gives | Urgency | Effort | Status |
 |---|---|---|---|---|---|
 | B1 | **Monitoring and alerts** (Micrometer + Prometheus/Grafana or similar): refund failures, gateway errors, scheduler health, 5xx rate. | You learn about failed refunds before the learner complains. | **P1** | M | ⬜ (only a few email alerts exist: dispute escalation and payout-account changes) |
-| B2 | **Mentor bank / KYC verification** before the first payout. Confirm tax requirements (TDS/GST) with your accountant. | Stops payouts going to wrong or fraudulent accounts. | P1 | M | 🟡 Staff KYC done (`/api/admin/payment/payout-accounts`: pending list, reveal with reason, verify, reject). Automatic bank/UPI check through Cashfree on top of it is planned (waiting for Cashfree Verification keys). |
+| B2 | **Mentor bank / KYC verification** before the first payout. Confirm tax requirements (TDS/GST) with your accountant. | Stops payouts going to wrong or fraudulent accounts. | – | M | **Not planned (decided 18 Dec 2026):** no bank check; the mentor is responsible for correct details. Instead every new account is e-mailed to the mentor and becomes active after 24 hours unless someone objects; staff can reject or confirm early (`/api/admin/payment/payout-accounts`). Tax requirements (TDS/GST) still to confirm with the accountant. |
 | B3 | **Dispute SLA and assignment:** age of each open item, "assigned to" staff member, escalation after X days. | Keeps the queue under control as volume grows. | P2 | M | 🟡 Escalation after X days done (`DisputeEscalationScheduler`, `app.dispute.escalate-after-days`); queue counts done. Assignment still open. |
 | B4 | **Internal case notes** on users, sessions and payments (visible only to staff). | Staff stop losing context between shifts. | P2 | S–M | ⬜ |
 | B5 | **Fine-grained roles.** | Least privilege, so not every finance person needs full ADMIN. | P2 | M | ✅ ADMIN, FINANCE, OPERATIONS, SUPPORT and COMPLIANCE. |
@@ -87,5 +87,5 @@ checking and configuration on the server (A1, A2, A5, A7) and the admin frontend
 
 1. **Before real money:** A1, A2, A5, A7 (server checks and config), A6 (admin frontend), the rest of A4.
 2. **First month after go-live:** A8 (2FA), A9 (webhooks), B1 (alerts), A11 (password reset), A13 (Postgres tests).
-3. **Next:** A12, A14, A15, A18, and the automatic Cashfree bank check (B2), then decide on A16 (automatic payouts).
+3. **Next:** A12, A14, A15, A18, then decide on A16 (automatic payouts).
 4. **With growth:** remaining P2 items, then P3.
