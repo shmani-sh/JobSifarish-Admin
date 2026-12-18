@@ -783,7 +783,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 #### 42. List Payment Transactions
 - **Endpoint:** `GET /api/admin/payment/transactions`
 - **Query Params:** `escrowStatus` (default `ALL`), `disputeStatus` (default `ALL`), `query` (orderId, gatewayPaymentId, learner/mentor email), `pageNo` (default `1`), `noOfRecords` (default `20`).
-- **Optional filters (since 18 Dec 2026):** payment date as `period` (see 45.1) or `from` + `to` (`YYYY-MM-DD`, IST, both days included); `mentorUserId` (one mentor's payments); `learnerUserId` (one learner's payments); `gateway` (e.g. `CASHFREE`); `outcome` (cancelled, refunded..., see 45.1). User ids are the `userId` values this API returns (numeric ids also work). Without a date filter, all dates are listed. Newest first.
+- **Optional filters (since 18 Dec 2026):** payment date as `period` (see 45.1) or `from` + `to` (date or `yyyy-MM-ddTHH:mm`, IST, both ends included); `mentorUserId` (one mentor's payments); `learnerUserId` (one learner's payments); `gateway` (e.g. `CASHFREE`); `outcome` (cancelled, refunded..., see 45.1). User ids are the `userId` values this API returns (numeric ids also work). Without a date filter, all dates are listed. Newest first.
 - **Response `200 OK`:** Paginated `List<AdminPaymentItemDTO>`.
 
 #### 43. Get Single Payment Transaction
