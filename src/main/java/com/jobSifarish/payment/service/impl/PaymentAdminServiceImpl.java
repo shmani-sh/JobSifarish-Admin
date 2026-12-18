@@ -18,7 +18,7 @@ import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
-import com.jobSifarish.payment.gateway.PaytmAdminGateway;
+// import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.service.PaymentAdminService;
 import com.jobSifarish.security.CurrentAdmin;
 import com.jobSifarish.session.dao.LiveSessionDAO;
@@ -50,7 +50,7 @@ import java.util.*;
  * <ul>
  *   <li>every state-changing method loads the payment with a row lock ({@code SELECT ... FOR UPDATE});</li>
  *   <li>state transitions follow {@link EscrowStatus}; anything else is refused with 409;</li>
- *   <li>refunds are executed through the gateway that took the payment (Razorpay, Paytm or Cashfree) and only marked REFUNDED when the gateway confirms;</li>
+ *   <li>refunds are executed through the gateway that took the payment (Cashfree) and only marked REFUNDED when the gateway confirms;</li>
  *   <li>payouts are never automatic: an admin verifies the payment at the gateway and records the real
  *       bank/UPI transfer reference, which must be unique;</li>
  *   <li>every change writes an audit entry in the same transaction.</li>
@@ -65,13 +65,15 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     private final PlatformSettingDAO platformSettingDAO;
     private final LiveSessionDAO liveSessionDAO;
     private final UserDAO userDAO;
-    private final PaymentGateway gateway;
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // private final PaymentGateway gateway;
     private final AdminAuditService audit;
     private final CurrentAdmin currentAdmin;
     private final NotificationEventPublisher notifications;
 
-    @Autowired(required = false)
-    private PaytmAdminGateway paytmGateway;
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // @Autowired(required = false)
+    // private PaytmAdminGateway paytmGateway;
     @Autowired(required = false)
     private CashfreeAdminGateway cashfreeGateway;
     @Autowired(required = false)
@@ -83,8 +85,7 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     @Autowired(required = false)
     private ReportUserDAO reportUserDAO;
 
-    @Value("${app.payment.escrow-hold-days:3}")
-    private long escrowHoldDays = 3;
+    /** Payout hold when no admin has saved one: same env value and default (72) as the user backend. */
     @Value("${app.escrow.hold-hours:72}")
     private int defaultEscrowHoldHours = 72;
     @Value("${app.payment.gateway-fee-percentage:2.36}")
@@ -98,10 +99,11 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
     @Value("${app.session.max-strikes-30d:3}")
     private int defaultMaxStrikes30d = 3;
 
-    @Override
-    public void setPaytmGateway(PaytmAdminGateway paytmGateway) {
-        this.paytmGateway = paytmGateway;
-    }
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // @Override
+    // public void setPaytmGateway(PaytmAdminGateway paytmGateway) {
+    //     this.paytmGateway = paytmGateway;
+    // }
 
     // =====================================================================================
     // READ: transactions, overview, queues
@@ -283,7 +285,7 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
 
     /**
      * Records a mentor payout the admin has actually transferred. Re-verifies everything under a row lock,
-     * including the live Razorpay payment, so a payment that was refunded/charged back cannot be paid out.
+     * including the live gateway payment, so a payment that was refunded/charged back cannot be paid out.
      */
     @Override
     @Transactional
@@ -445,7 +447,7 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
         if (payment.getEscrowStatus() != EscrowStatus.HELD_IN_ESCROW || !payment.isCaptured()) {
             return;
         }
-        long holdHours = Math.max(1L, getIntSetting(ESCROW_HOLD_HOURS_KEY, (int) (escrowHoldDays * 24L)));
+        long holdHours = Math.max(1L, getIntSetting(ESCROW_HOLD_HOURS_KEY, defaultEscrowHoldHours));
         Map<String, Object> before = snapshotOf(payment);
         payment.setEscrowStatus(EscrowStatus.PAYOUT_HOLD);
         payment.setExpectedPayoutDate(System.currentTimeMillis() + holdHours * 3_600_000L);
@@ -484,7 +486,7 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
         return !failed;
     }
 
-    /** Manual trigger for admins to immediately reconcile a REFUND_PENDING payment with Razorpay, Paytm or Cashfree. */
+    /** Manual trigger for admins to immediately reconcile a REFUND_PENDING payment with Cashfree. */
     @Override
     @Transactional
     public AdminPaymentItemDTO manualReconcileRefund(Long paymentId) {
@@ -971,32 +973,35 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
                     .orElse(null);
             return sessionTxn != null ? sessionTxn : trim(payment.getOrderId());
         }
-        if (isPaytm(payment)) {
-            String txn = trim(payment.getTransactionId());
-            if (txn != null) {
-                return txn;
-            }
-            String sessionTxn = liveSessionDAO.findByPayment(payment)
-                    .map(LiveSessionDO::getRazorpayPaymentId)
-                    .map(PaymentAdminServiceImpl::trim)
-                    .orElse(null);
-            return sessionTxn != null ? sessionTxn : trim(payment.getOrderId());
-        }
-        if (payment.getTransactionId() != null && payment.getTransactionId().startsWith("pay_")) {
-            return payment.getTransactionId();
-        }
-        return liveSessionDAO.findByPayment(payment)
-                .map(LiveSessionDO::getRazorpayPaymentId)
-                .filter(id -> id != null && id.startsWith("pay_"))
-                .orElse(null);
+        // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+        // if (isPaytm(payment)) {
+        //     String txn = trim(payment.getTransactionId());
+        //     if (txn != null) {
+        //         return txn;
+        //     }
+        //     String sessionTxn = liveSessionDAO.findByPayment(payment)
+        //             .map(LiveSessionDO::getRazorpayPaymentId)
+        //             .map(PaymentAdminServiceImpl::trim)
+        //             .orElse(null);
+        //     return sessionTxn != null ? sessionTxn : trim(payment.getOrderId());
+        // }
+        // if (payment.getTransactionId() != null && payment.getTransactionId().startsWith("pay_")) {
+        //     return payment.getTransactionId();
+        // }
+        // return liveSessionDAO.findByPayment(payment)
+        //         .map(LiveSessionDO::getRazorpayPaymentId)
+        //         .filter(id -> id != null && id.startsWith("pay_"))
+        //         .orElse(null);
+        return trim(payment.getTransactionId());
     }
 
-    private boolean isPaytm(PaymentDO p) {
-        if (p == null) return false;
-        if ("PAYTM".equalsIgnoreCase(p.getPaymentGateway())) return true;
-        if (p.getOrderId() != null && (p.getOrderId().startsWith("JS_PTM_") || p.getOrderId().startsWith("ORDER_PAYTM_"))) return true;
-        return p.getTransactionId() != null && p.getTransactionId().startsWith("TXN_PAYTM_");
-    }
+    // [Paytm disabled 18 Dec 2026: uncomment to restore]
+    // private boolean isPaytm(PaymentDO p) {
+    //     if (p == null) return false;
+    //     if ("PAYTM".equalsIgnoreCase(p.getPaymentGateway())) return true;
+    //     if (p.getOrderId() != null && (p.getOrderId().startsWith("JS_PTM_") || p.getOrderId().startsWith("ORDER_PAYTM_"))) return true;
+    //     return p.getTransactionId() != null && p.getTransactionId().startsWith("TXN_PAYTM_");
+    // }
 
     /** Cashfree rows are known only by the gateway column the user backend writes at checkout. */
     private static boolean isCashfree(PaymentDO p) {
@@ -1005,7 +1010,16 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
 
     private String gatewayLabel(PaymentDO p) {
         if (isCashfree(p)) return "Cashfree";
-        return isPaytm(p) ? "Paytm" : "Razorpay";
+        // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+        // return isPaytm(p) ? "Paytm" : "Razorpay";
+        String name = p != null ? trim(p.getPaymentGateway()) : null;
+        return name != null ? name : "Unknown gateway";
+    }
+
+    /** Only Cashfree is enabled: a payment taken by any other gateway cannot be checked or refunded here. */
+    private BusinessException gatewayNotEnabled(PaymentDO payment) {
+        return BusinessException.unavailable("The " + gatewayLabel(payment)
+                + " gateway is not enabled on this server; only Cashfree payments can be checked or refunded");
     }
 
     private CashfreeAdminGateway requireCashfree() {
@@ -1019,13 +1033,15 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
         if (isCashfree(payment)) {
             return requireCashfree().fetchPayment(payment.getOrderId(), gatewayId);
         }
-        if (isPaytm(payment)) {
-            if (paytmGateway == null) {
-                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
-            }
-            return paytmGateway.fetchPayment(payment);
-        }
-        return gateway.fetchPayment(gatewayId);
+        // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+        // if (isPaytm(payment)) {
+        //     if (paytmGateway == null) {
+        //         throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+        //     }
+        //     return paytmGateway.fetchPayment(payment);
+        // }
+        // return gateway.fetchPayment(gatewayId);
+        throw gatewayNotEnabled(payment);
     }
 
     private GatewayRefund issueGatewayRefund(PaymentDO payment, String gatewayId, long amountPaise, String receipt, Map<String, String> notes) {
@@ -1034,26 +1050,30 @@ public class PaymentAdminServiceImpl implements PaymentAdminService {
             String note = "JobSifarish refund, payment " + payment.getPaymentId() + (reason != null && !reason.isBlank() ? ": " + reason : "");
             return requireCashfree().refund(payment.getOrderId(), amountPaise, receipt, note);
         }
-        if (isPaytm(payment)) {
-            if (paytmGateway == null) {
-                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
-            }
-            return paytmGateway.refund(payment, amountPaise, receipt);
-        }
-        return gateway.refund(gatewayId, amountPaise, receipt, notes);
+        // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+        // if (isPaytm(payment)) {
+        //     if (paytmGateway == null) {
+        //         throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+        //     }
+        //     return paytmGateway.refund(payment, amountPaise, receipt);
+        // }
+        // return gateway.refund(gatewayId, amountPaise, receipt, notes);
+        throw gatewayNotEnabled(payment);
     }
 
     private GatewayRefund fetchGatewayRefund(PaymentDO payment, String gatewayId, String refundId) {
         if (isCashfree(payment)) {
             return requireCashfree().fetchRefund(payment.getOrderId(), refundId);
         }
-        if (isPaytm(payment)) {
-            if (paytmGateway == null) {
-                throw BusinessException.unavailable("Paytm gateway is not configured on this server");
-            }
-            return paytmGateway.fetchRefund(payment, refundId);
-        }
-        return gateway.fetchRefund(gatewayId, refundId);
+        // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+        // if (isPaytm(payment)) {
+        //     if (paytmGateway == null) {
+        //         throw BusinessException.unavailable("Paytm gateway is not configured on this server");
+        //     }
+        //     return paytmGateway.fetchRefund(payment, refundId);
+        // }
+        // return gateway.fetchRefund(gatewayId, refundId);
+        throw gatewayNotEnabled(payment);
     }
 
     private double effectiveBaseOf(PaymentDO p) {

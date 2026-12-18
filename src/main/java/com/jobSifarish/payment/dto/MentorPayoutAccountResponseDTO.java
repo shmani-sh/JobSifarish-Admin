@@ -20,9 +20,10 @@ public class MentorPayoutAccountResponseDTO {
     private String ifscCode;
     private String maskedUpiId;
     private String maskedPanNumber;
-    private String razorpayContactId;
-    private String razorpayFundAccountId;
-    private String paytmBeneficiaryId;
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // private String razorpayContactId;
+    // private String razorpayFundAccountId;
+    // private String paytmBeneficiaryId;
     private String verificationStatus;
     private String verificationNote;
     private Long payoutsAllowedAfter;
@@ -42,9 +43,9 @@ public class MentorPayoutAccountResponseDTO {
                 .ifscCode(entity.getIfscCode())
                 .maskedUpiId(PayoutAccountCryptoUtil.maskUpi(entity.effectiveUpiId()))
                 .maskedPanNumber(PayoutAccountCryptoUtil.maskPan(entity.effectivePanNumber()))
-                .razorpayContactId(entity.getRazorpayContactId())
-                .razorpayFundAccountId(entity.getRazorpayFundAccountId())
-                .paytmBeneficiaryId(entity.getPaytmBeneficiaryId())
+                // .razorpayContactId(entity.getRazorpayContactId())
+                // .razorpayFundAccountId(entity.getRazorpayFundAccountId())
+                // .paytmBeneficiaryId(entity.getPaytmBeneficiaryId())
                 .verificationStatus(entity.getVerificationStatus())
                 .verificationNote(entity.getVerificationNote())
                 .payoutsAllowedAfter(entity.getPayoutsAllowedAfter())

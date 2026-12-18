@@ -91,7 +91,7 @@
 			</exclusions>
 		</dependency>
 
-		<!-- JSON Processing (also required by the Razorpay SDK) -->
+		<!-- JSON Processing -->
 		<dependency>
 			<groupId>org.json</groupId>
 			<artifactId>json</artifactId>
@@ -130,12 +130,13 @@
 			<artifactId>commons-lang3</artifactId>
 		</dependency>
 
-		<!-- Payment Gateway -->
+		<!-- Razorpay SDK: not used (disabled 18 Dec 2026). Uncomment to restore it.
 		<dependency>
 			<groupId>com.razorpay</groupId>
 			<artifactId>razorpay-java</artifactId>
 			<version>1.4.3</version>
 		</dependency>
+		-->
 
 		<!-- Redis (rate limiting, login lockout, cache) -->
 		<dependency>

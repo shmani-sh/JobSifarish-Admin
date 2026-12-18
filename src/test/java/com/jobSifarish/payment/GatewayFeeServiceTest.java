@@ -20,8 +20,7 @@ class GatewayFeeServiceTest {
     private static final long NOW = 1_800_000_000_000L;
 
     private final PaymentDAO paymentDAO = mock(PaymentDAO.class);
-    private final PaymentGateway gateway = mock(PaymentGateway.class);
-    private final GatewayFeeService service = new GatewayFeeService(paymentDAO, gateway);
+    private final GatewayFeeService service = new GatewayFeeService(paymentDAO);
 
     private static PaymentDO payment(long id, double amount, double learnerCharge, Double fee, String method, Boolean intl) {
         PaymentDO p = new PaymentDO();
@@ -29,7 +28,7 @@ class GatewayFeeServiceTest {
         p.setPaymentAmount(amount);
         p.setLearnerGatewayCharge(learnerCharge);
         p.setTransactionId("pay_" + id);
-        p.setPaymentGateway("RAZORPAY");
+        p.setPaymentGateway("CASHFREE");
         p.setGatewayFeeActual(fee);
         p.setGatewayTaxActual(fee != null ? 0.0 : null);
         p.setPaymentMethod(method);
@@ -58,46 +57,48 @@ class GatewayFeeServiceTest {
         assertEquals(NOW, p.getGatewayFeeCheckedAt());
     }
 
-    @Test
-    void recordMissingFees_savesFetchedFees_andLeavesFailedLookupsForTheNextRun() {
-        PaymentDO ok = payment(1, 1000, 23.6, null, null, null);
-        PaymentDO paytmPayment = payment(2, 1000, 23.6, null, null, null);
-        paytmPayment.setPaymentGateway("PAYTM");
-        PaymentDO failing = payment(3, 1000, 23.6, null, null, null);
+    // [Razorpay disabled 18 Dec 2026: the admin fee lookup was Razorpay-only; uncomment with it]
+//     @Test
+//     void recordMissingFees_savesFetchedFees_andLeavesFailedLookupsForTheNextRun() {
+//         PaymentDO ok = payment(1, 1000, 23.6, null, null, null);
+//         PaymentDO paytmPayment = payment(2, 1000, 23.6, null, null, null);
+//         paytmPayment.setPaymentGateway("PAYTM");
+//         PaymentDO failing = payment(3, 1000, 23.6, null, null, null);
+//
+//         when(paymentDAO.findPaidPaymentsWithoutFeeCheck(any(Pageable.class)))
+//                 .thenReturn(List.of(ok, paytmPayment, failing));
+//         when(gateway.fetchCharges("pay_1"))
+//                 .thenReturn(Optional.of(new PaymentGateway.GatewayCharges(2000, 305, "upi", false)));
+//         when(gateway.fetchCharges("pay_3"))
+//                 .thenThrow(new IllegalStateException("timeout"));
+//
+//         int checked = service.recordMissingFees(NOW, 50);
+//
+//         assertEquals(2, checked);
+//         assertEquals(20.0, ok.getGatewayFeeActual());
+//         assertEquals("upi", ok.getPaymentMethod());
+//         assertEquals(NOW, ok.getGatewayFeeCheckedAt());
+//         assertNull(paytmPayment.getGatewayFeeActual());
+//         assertEquals(NOW, paytmPayment.getGatewayFeeCheckedAt());
+//         assertNull(failing.getGatewayFeeCheckedAt());
+//         verify(paymentDAO).save(ok);
+//         verify(paymentDAO).save(paytmPayment);
+//         verify(paymentDAO, never()).save(failing);
+//     }
 
-        when(paymentDAO.findPaidPaymentsWithoutFeeCheck(any(Pageable.class)))
-                .thenReturn(List.of(ok, paytmPayment, failing));
-        when(gateway.fetchCharges("pay_1"))
-                .thenReturn(Optional.of(new PaymentGateway.GatewayCharges(2000, 305, "upi", false)));
-        when(gateway.fetchCharges("pay_3"))
-                .thenThrow(new IllegalStateException("timeout"));
-
-        int checked = service.recordMissingFees(NOW, 50);
-
-        assertEquals(2, checked);
-        assertEquals(20.0, ok.getGatewayFeeActual());
-        assertEquals("upi", ok.getPaymentMethod());
-        assertEquals(NOW, ok.getGatewayFeeCheckedAt());
-        assertNull(paytmPayment.getGatewayFeeActual());
-        assertEquals(NOW, paytmPayment.getGatewayFeeCheckedAt());
-        assertNull(failing.getGatewayFeeCheckedAt());
-        verify(paymentDAO).save(ok);
-        verify(paymentDAO).save(paytmPayment);
-        verify(paymentDAO, never()).save(failing);
-    }
-
-    @Test
-    void recordMissingFees_neverAsksRazorpayAboutCashfreePayments() {
-        PaymentDO cashfree = payment(4, 1000, 23.6, null, null, null);
-        cashfree.setPaymentGateway("CASHFREE");
-        cashfree.setTransactionId("1486946027836537344");
-        when(paymentDAO.findPaidPaymentsWithoutFeeCheck(any(Pageable.class))).thenReturn(List.of(cashfree));
-
-        service.recordMissingFees(NOW, 50);
-
-        verify(gateway, never()).fetchCharges(any());
-        assertNull(cashfree.getGatewayFeeActual());
-    }
+    // [Razorpay disabled 18 Dec 2026: the admin fee lookup was Razorpay-only; uncomment with it]
+//     @Test
+//     void recordMissingFees_neverAsksRazorpayAboutCashfreePayments() {
+//         PaymentDO cashfree = payment(4, 1000, 23.6, null, null, null);
+//         cashfree.setPaymentGateway("CASHFREE");
+//         cashfree.setTransactionId("1486946027836537344");
+//         when(paymentDAO.findPaidPaymentsWithoutFeeCheck(any(Pageable.class))).thenReturn(List.of(cashfree));
+//
+//         service.recordMissingFees(NOW, 50);
+//
+//         verify(gateway, never()).fetchCharges(any());
+//         assertNull(cashfree.getGatewayFeeActual());
+//     }
 
     @Test
     void report_comparesCollectedWithActualFees_perMethod_andListsShortfalls() {

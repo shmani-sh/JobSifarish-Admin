@@ -38,8 +38,8 @@ public class PaymentDO {
 
     private Long paymentTime;
     private double paymentAmount; // Gross amount paid by learner (INR)
-    private String transactionId; // Razorpay payment id (pay_...)
-    private String orderId;       // Razorpay order id (order_...)
+    private String transactionId; // gateway payment id
+    private String orderId;       // gateway order id
 
     @Enumerated(EnumType.STRING)
     @Column(length = 50)
@@ -71,7 +71,7 @@ public class PaymentDO {
     private Double mentorGatewayChargeDeduction = 0.0;
 
     @Column(name = "payment_gateway", length = 30)
-    private String paymentGateway = "RAZORPAY";
+    private String paymentGateway = "CASHFREE";
 
     // --- ESCROW & COMMISSION ---
 
@@ -91,7 +91,7 @@ public class PaymentDO {
     private Long disbursedAt;
 
     @Column(name = "payout_transaction_id", length = 100)
-    private String payoutTransactionId; // real bank UTR / UPI / RazorpayX reference entered by the approving admin
+    private String payoutTransactionId; // real bank UTR / UPI reference entered by the approving admin
 
     @Column(name = "payout_attempt_count")
     private Integer payoutAttemptCount = 0;
@@ -127,7 +127,7 @@ public class PaymentDO {
     // --- REFUNDS (issued through the payment gateway) ---
 
     @Column(name = "refund_id", length = 100)
-    private String refundId; // Razorpay refund id (rfnd_...)
+    private String refundId; // gateway refund id
 
     @Column(name = "refund_amount")
     private Double refundAmount;

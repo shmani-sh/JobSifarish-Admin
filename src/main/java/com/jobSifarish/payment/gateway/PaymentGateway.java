@@ -3,7 +3,7 @@ package com.jobSifarish.payment.gateway;
 import java.util.Map;
 
 /**
- * The only way the admin service moves or checks real money. Implemented by {@link RazorpayGateway};
+ * Shared gateway records (payment, refund, charges). The gateway calls themselves are in {@link CashfreeAdminGateway};
  * an interface so the business rules can be unit-tested without network calls.
  */
 public interface PaymentGateway {

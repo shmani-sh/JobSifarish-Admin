@@ -23,7 +23,7 @@ public final class Money {
         return BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
-    /** Rupees to paise (Razorpay amounts are integers in the smallest currency unit). */
+    /** Rupees to paise (gateway amounts in paise are integers in the smallest currency unit). */
     public static long toPaise(Double amount) {
         return of(amount).multiply(HUNDRED).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }

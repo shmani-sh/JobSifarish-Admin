@@ -123,7 +123,7 @@ Errors always return:
 | `409` | State transition conflict (e.g., deciding already-closed report, duplicate UTR/payout reference, duplicate email/phone) or optimistic/pessimistic lock | Show `message` toast and refresh current record state. |
 | `429` | IP rate limit exceeded OR account locked (5 failed logins → 15 min lock) | Read `Retry-After` header (if rate limit) and display `message` countdown. |
 | `500` | Unexpected server error | Display `"Something went wrong. Reference: <8-char-ref>"` for bug reports. |
-| `503` | Payment gateway (`Paytm`/`Razorpay`) disabled or unreachable during live check/refund | Inform finance operator to retry or verify gateway config. |
+| `503` | Payment gateway (Cashfree) not configured or unreachable during live check/refund, or the payment came from a gateway that is not enabled | Inform finance operator to retry or verify gateway config. |
 
 ### 1.4 CORS, Rate Limiting & Account Lockout
 
@@ -823,9 +823,9 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
   ```json
   {
     "paymentId": 1042,
-    "paymentGateway": "Razorpay",
-    "orderId": "order_P8x...",
-    "gatewayPaymentId": "pay_P8x...",
+    "paymentGateway": "Cashfree",
+    "orderId": "JS1797481492abc...",
+    "gatewayPaymentId": "1486946027836537344",
     "gatewayStatus": "captured",
     "gatewayAmount": 1535.4,
     "gatewayAmountRefunded": 0.0,
@@ -849,7 +849,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
   }
   ```
   - `payoutReference`: required, 6–100 chars, regex `[A-Za-z0-9_\-]+`, **globally unique** across all payouts (`409` if reused).
-  - `payoutMethod`: required, exact enum `BANK_TRANSFER`, `UPI`, or `RAZORPAYX`.
+  - `payoutMethod`: required, exact enum `BANK_TRANSFER` or `UPI`.
   - `remarks`: optional, max 1000.
 - **Response `200 OK`:** Updated `AdminPaymentItemDTO` (`409` if blockers remain or gateway verification fails).
 
@@ -859,7 +859,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 - **Rules:** Allowed only from `PAYOUT_FAILED` or `PAYOUT_REVERSED` (`409` otherwise). Moves back to `PAYOUT_HOLD`.
 - **Response `200 OK`:** `AdminPaymentItemDTO`.
 
-#### 54. Issue Learner Refund (Full Refund via Razorpay/Paytm)
+#### 54. Issue Learner Refund (Full Refund via Cashfree)
 - **Endpoint:** `POST /api/admin/payment/transactions/{paymentId}/refund`
 - **Request Body (`RefundRequestDTO`):** `{ "reason": "Mentor failed to attend rescheduled session" }` (`@NotBlank`, max 1000)
 - **Rules:** Refundable states: `HELD_IN_ESCROW`, `PAYOUT_HOLD`, `DISPUTED_ON_HOLD`, `REFUND_FAILED`, `PAYOUT_FAILED`, `PAYOUT_REVERSED`. (`409` if already `DISBURSED`, `REFUNDED`, or `REFUND_PENDING`).
@@ -868,7 +868,7 @@ Combines `USER_REPORT`, `JOB_REPORT`, and `SESSION_PAYMENT` disputes into one ch
 #### 55. Reconcile Pending Refund Now
 - **Endpoint:** `POST /api/admin/payment/transactions/{paymentId}/reconcile-refund`
 - **Request Body:** None
-- **Description:** Polls Razorpay/Paytm immediately for `REFUND_PENDING` payments instead of waiting for the 10-minute background scheduler.
+- **Description:** Polls Cashfree immediately for `REFUND_PENDING` payments instead of waiting for the 10-minute background scheduler.
 - **Response `200 OK`:** `AdminPaymentItemDTO`.
 
 #### 56. View Payment Lifecycle Audit Logs
@@ -1135,7 +1135,7 @@ raw numeric ID.
    - Call `GET /api/admin/payment/payouts/{paymentId}/verify`.
    - Show `gatewayStatus`, `gatewayAmount`, `recordedAmount`, `expectedNetPayout`, `amountMatches`, and `blockers[]`.
    - If `eligibleForPayout === false`, block disbursement and display `blockers`.
-3. Finance operator transfers money via bank/UPI/RazorpayX externally, enters transfer reference & method (`BANK_TRANSFER` | `UPI` | `RAZORPAYX`), and submits `POST /api/admin/payment/payouts/{paymentId}/disburse`.
+3. Finance operator transfers money via bank/UPI externally, enters transfer reference & method (`BANK_TRANSFER` | `UPI`), and submits `POST /api/admin/payment/payouts/{paymentId}/disburse`.
 4. Refresh queue (`eligible`) and optionally show `GET /api/admin/payment/transactions/{paymentId}/audit-logs`.
 
 ### Workflow 2: Mentor Bank / KYC Verification

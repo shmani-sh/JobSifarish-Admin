@@ -34,7 +34,7 @@ import java.util.*;
  * Admin view and control of live mentorship sessions.
  *
  * <p>Admins may only move a session to CANCELLED (from any open state; a captured payment is refunded through
- * Razorpay) or to COMPLETED (from CONFIRMED once it has started; this starts the escrow payout hold). Every
+ * the payment gateway) or to COMPLETED (from CONFIRMED once it has started; this starts the escrow payout hold). Every
  * other change belongs to the mentor/learner flows in the user application. The "DISPUTED" filter is derived
  * from the payment's dispute state instead of writing a new session status the user application does not know.</p>
  */

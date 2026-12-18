@@ -18,8 +18,6 @@ import com.jobSifarish.payment.entity.PlatformSettingDO;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
 import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
-import com.jobSifarish.payment.gateway.PaymentGateway;
-import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
 import com.jobSifarish.payment.service.PaymentAdminService;
@@ -58,11 +56,10 @@ class PaymentAdminServiceTest {
     @Mock PlatformSettingDAO platformSettingDAO;
     @Mock LiveSessionDAO liveSessionDAO;
     @Mock UserDAO userDAO;
-    @Mock PaymentGateway gateway;
+    @Mock CashfreeAdminGateway cashfree;
     @Mock AdminAuditService audit;
     @Mock CurrentAdmin currentAdmin;
     @Mock NotificationEventPublisher notifications;
-    @Mock PaytmAdminGateway paytmGateway;
     @Mock PaymentAuditLogDAO paymentAuditLogDAO;
     @Mock MentorWalletLedgerDAO mentorWalletLedgerDAO;
     @Mock ReportUserDAO reportUserDAO;
@@ -73,7 +70,8 @@ class PaymentAdminServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(service, "paytmGateway", paytmGateway);
+        when(cashfree.isConfigured()).thenReturn(true);
+        ReflectionTestUtils.setField(service, "cashfreeGateway", cashfree);
         ReflectionTestUtils.setField(service, "paymentAuditLogDAO", paymentAuditLogDAO);
         ReflectionTestUtils.setField(service, "mentorWalletLedgerDAO", mentorWalletLedgerDAO);
         ReflectionTestUtils.setField(service, "reportUserDAO", reportUserDAO);
@@ -92,13 +90,15 @@ class PaymentAdminServiceTest {
         payment.setPaymentId(42L);
         payment.setPaymentAmount(1000.0);
         payment.setPaymentStatus("SUCCESS");
+        payment.setPaymentGateway("CASHFREE");
+        payment.setOrderId("order_1");
         payment.setTransactionId("pay_ABC123");
         payment.setPlatformCommissionPercentage(10.0);
         payment.setEscrowStatus(EscrowStatus.PAYOUT_HOLD);
         payment.setExpectedPayoutDate(System.currentTimeMillis() - DAY);
         when(paymentDAO.findByIdForUpdate(42L)).thenReturn(Optional.of(payment));
         when(paymentDAO.findById(42L)).thenReturn(Optional.of(payment));
-        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 100000L, 0L, "order_1"));
+        when(cashfree.fetchPayment("order_1", "pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 100000L, 0L, "order_1"));
     }
 
     private static PayoutDisbursementRequestDTO payout(String ref) {
@@ -114,7 +114,7 @@ class PaymentAdminServiceTest {
         assertThat(payment.getPayoutApprovedBy()).isEqualTo("admin@example.com");
         assertThat(payment.getNetPayoutAmount()).isEqualTo(900.0);
         assertThat(result.getNetPayoutAmount()).isEqualTo(900.0);
-        verify(gateway).fetchPayment("pay_ABC123");
+        verify(cashfree).fetchPayment("order_1", "pay_ABC123");
         verify(audit).record(eq("PAYOUT_DISBURSED"), any(), eq(42L), any(), any(), any());
     }
 
@@ -144,7 +144,7 @@ class PaymentAdminServiceTest {
 
     @Test
     void refusesPayoutWhenGatewayShowsARefundOrDifferentAmount() {
-        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 90000L, 10000L, null));
+        when(cashfree.fetchPayment("order_1", "pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 90000L, 10000L, null));
         assertThatThrownBy(() -> service.disbursePayout(42L, payout("UTR123456789")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("already refunded")
@@ -160,10 +160,10 @@ class PaymentAdminServiceTest {
     }
 
     @Test
-    void refundToLearnerGoesThroughRazorpayAndWaitsForConfirmation() {
+    void refundToLearnerGoesThroughTheGatewayAndWaitsForConfirmation() {
         payment.setEscrowStatus(EscrowStatus.DISPUTED_ON_HOLD);
         payment.setDispute(DisputeStatus.RAISED);
-        when(gateway.refund(eq("pay_ABC123"), eq(100000L), anyString(), anyMap()))
+        when(cashfree.refund(eq("order_1"), eq(100000L), anyString(), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_1", "pending", 100000L));
 
         service.resolveDispute(42L, new DisputeResolutionRequestDTO("REFUND_TO_LEARNER", "Mentor did not attend"));
@@ -171,12 +171,12 @@ class PaymentAdminServiceTest {
         assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.REFUND_PENDING);
         assertThat(payment.getRefundId()).isEqualTo("rfnd_1");
         assertThat(payment.getDispute()).isEqualTo(DisputeStatus.RESOLVED_REFUNDED);
-        assertThat(payment.getPaymentStatus()).isEqualTo("SUCCESS"); // only REFUNDED once Razorpay confirms
+        assertThat(payment.getPaymentStatus()).isEqualTo("SUCCESS"); // only REFUNDED once the gateway confirms
     }
 
     @Test
     void processedRefundIsMarkedRefunded() {
-        when(gateway.refund(anyString(), anyLong(), anyString(), anyMap()))
+        when(cashfree.refund(anyString(), anyLong(), anyString(), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_2", "processed", 100000L));
 
         service.refundPayment(42L, new RefundRequestDTO("Duplicate charge"));
@@ -191,7 +191,7 @@ class PaymentAdminServiceTest {
         payment.setEscrowStatus(EscrowStatus.DISBURSED);
         assertThatThrownBy(() -> service.refundPayment(42L, new RefundRequestDTO("Customer asked")))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("already released");
-        verify(gateway, never()).refund(anyString(), anyLong(), anyString(), anyMap());
+        verify(cashfree, never()).refund(anyString(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -217,7 +217,7 @@ class PaymentAdminServiceTest {
         payment.setSessionBaseAmount(1000.0);
         payment.setLearnerGatewayCharge(24.17);
         payment.setPaymentAmount(1024.17);
-        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 0L, "order_1"));
+        when(cashfree.fetchPayment("order_1", "pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 0L, "order_1"));
 
         var res = service.disbursePayout(42L, payout("UTR_OPT_A_001"));
         assertThat(payment.getPlatformCommissionAmount()).isEqualTo(100.0);
@@ -235,7 +235,7 @@ class PaymentAdminServiceTest {
         payment.setRefundAmount(300.0);
         payment.setPlatformCommissionAmount(100.0);
         payment.setNetPayoutAmount(600.0);
-        when(gateway.fetchPayment("pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 30000L, "order_1"));
+        when(cashfree.fetchPayment("order_1", "pay_ABC123")).thenReturn(new GatewayPayment("pay_ABC123", "captured", 102417L, 30000L, "order_1"));
 
         var verification = service.verifyForPayout(42L);
         assertThat(verification.isEligibleForPayout()).isTrue();
@@ -259,21 +259,20 @@ class PaymentAdminServiceTest {
     }
 
     @Test
-    void routesPaytmPaymentsThroughPaytmAdminGateway() {
-        payment.setPaymentGateway("PAYTM");
-        payment.setOrderId("JS_PTM_12345");
-        payment.setTransactionId("TXN_PTM_999");
-        when(paytmGateway.fetchPayment(payment)).thenReturn(new GatewayPayment("TXN_PTM_999", "captured", 100000L, 0L, "JS_PTM_12345"));
-        when(paytmGateway.refund(payment, 100000L, "adm-42")).thenReturn(new GatewayRefund("RFND_PTM_1", "processed", 100000L));
+    void paymentFromAGatewayThatIsNotEnabled_isNeverPaidOutOrRefunded() {
+        // Only Cashfree is enabled: a row from any other gateway cannot be checked, so it is blocked.
+        payment.setPaymentGateway("OLDGATEWAY");
 
-        var verify = service.verifyForPayout(42L);
-        assertThat(verify.getPaymentGateway()).isEqualTo("Paytm");
-        assertThat(verify.isEligibleForPayout()).isTrue();
-
-        var refunded = service.refundPayment(42L, new RefundRequestDTO("Learner request"));
-        assertThat(refunded.getRefundId()).isEqualTo("RFND_PTM_1");
-        assertThat(refunded.getRefundStatus()).isEqualTo("PROCESSED");
-        verify(gateway, never()).fetchPayment(anyString());
+        assertThatThrownBy(() -> service.verifyForPayout(42L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("not enabled");
+        assertThatThrownBy(() -> service.disbursePayout(42L, payout("UTR777777777")))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.refundPayment(42L, new RefundRequestDTO("Learner request")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("not enabled");
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.PAYOUT_HOLD);
+        verifyNoInteractions(cashfree);
     }
 
     private CashfreeAdminGateway cashfreePayment() {
@@ -308,9 +307,6 @@ class PaymentAdminServiceTest {
         assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.REFUNDED);
         assertThat(payment.getRefundStatus()).isEqualTo("PROCESSED");
 
-        verify(gateway, never()).fetchPayment(anyString());
-        verify(gateway, never()).refund(anyString(), anyLong(), anyString(), any());
-        verify(paytmGateway, never()).fetchPayment(any());
     }
 
     @Test
@@ -338,16 +334,50 @@ class PaymentAdminServiceTest {
     }
 
     @Test
-    void cashfreePaymentIsNeverSentToRazorpayWhenCashfreeIsNotConfigured() {
-        payment.setPaymentGateway("CASHFREE");
-        payment.setOrderId("JS1797481492abc");
-        payment.setTransactionId("1486946027836537344");
+    void cashfreePaymentIsRefusedWhenCashfreeIsNotConfigured() {
+        when(cashfree.isConfigured()).thenReturn(false);
 
         assertThatThrownBy(() -> service.refundPayment(42L, new RefundRequestDTO("Learner request")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("Cashfree gateway is not configured");
-        verify(gateway, never()).fetchPayment(anyString());
-        verify(gateway, never()).refund(anyString(), anyLong(), anyString(), any());
+        verify(cashfree, never()).refund(anyString(), anyLong(), anyString(), anyString());
+    }
+
+    // ---- Payout hold length: the admin setting wins; without one, the same default as the user backend ----
+
+    private long holdHoursAfterAdminCompletesSession() {
+        payment.setEscrowStatus(EscrowStatus.HELD_IN_ESCROW);
+        payment.setExpectedPayoutDate(null);
+        com.jobSifarish.session.entity.LiveSessionDO session = new com.jobSifarish.session.entity.LiveSessionDO();
+        session.setPayment(payment);
+        long before = System.currentTimeMillis();
+        service.startPayoutHold(session);
+        assertThat(payment.getEscrowStatus()).isEqualTo(EscrowStatus.PAYOUT_HOLD);
+        return Math.round((payment.getExpectedPayoutDate() - before) / 3_600_000.0);
+    }
+
+    @Test
+    void payoutHold_noSavedSetting_uses72HoursByDefault() {
+        when(platformSettingDAO.findBySettingKey(PaymentAdminService.ESCROW_HOLD_HOURS_KEY)).thenReturn(Optional.empty());
+
+        assertThat(holdHoursAfterAdminCompletesSession()).isEqualTo(72L);
+    }
+
+    @Test
+    void payoutHold_adminSavedSetting_isUsedWithoutADeploy() {
+        when(platformSettingDAO.findBySettingKey(PaymentAdminService.ESCROW_HOLD_HOURS_KEY))
+                .thenReturn(Optional.of(PlatformSettingDO.builder().settingKey("ESCROW_HOLD_HOURS").settingValue("48").build()));
+
+        assertThat(holdHoursAfterAdminCompletesSession()).isEqualTo(48L);
+    }
+
+    @Test
+    void payoutHold_noSavedSetting_followsTheSameEnvDefaultAsTheUserBackend() {
+        // APP_ESCROW_HOLD_HOURS=48 on the server: both backends must then hold for 48 h, not admin 72 h.
+        ReflectionTestUtils.setField(service, "defaultEscrowHoldHours", 48);
+        when(platformSettingDAO.findBySettingKey(PaymentAdminService.ESCROW_HOLD_HOURS_KEY)).thenReturn(Optional.empty());
+
+        assertThat(holdHoursAfterAdminCompletesSession()).isEqualTo(48L);
     }
 
     @Test

@@ -95,7 +95,7 @@ Use a **lower-case** email (login normalises to lower case). Check the column li
 | `ADMIN_DDL_AUTO` | Hibernate schema mode (`validate` recommended; `none` to skip the check) | `validate` |
 
 ### Layered Systemd Environment Setup (Recommended)
-Common infrastructure (`SPRING_PROFILES_ACTIVE`, PostgreSQL, Redis, SMTP, AWS S3) lives once in `/etc/jobsifarish-shared.env`, while service-specific values (`SERVER_PORT`, `ADMIN_JWT_SECRET`, CORS, Swagger, Razorpay) live in `/etc/jobsifarish-admin.env`:
+Common infrastructure (`SPRING_PROFILES_ACTIVE`, PostgreSQL, Redis, SMTP, AWS S3) lives once in `/etc/jobsifarish-shared.env`, while service-specific values (`SERVER_PORT`, `ADMIN_JWT_SECRET`, CORS, Swagger, Cashfree) live in `/etc/jobsifarish-admin.env`:
 
 ```ini
 # /etc/systemd/system/jobsifarish-admin.service
@@ -109,12 +109,12 @@ Schema changes owned by this service are applied by Flyway from `src/main/resour
 
 ## 💸 Money flow
 1. Learner pays (user app) → `HELD_IN_ESCROW`.
-2. Session completed → `PAYOUT_HOLD` with `expectedPayoutDate = completion + app.payment.escrow-hold-days`.
+2. Session completed → `PAYOUT_HOLD` with `expectedPayoutDate = completion + escrow hold hours` (72 by default; admins change it with `PUT /api/admin/payment/settings`, no deploy needed).
 3. `GET /api/admin/payment/payouts/eligible` lists payouts whose hold ended. Nothing is paid automatically.
-4. `GET /api/admin/payment/payouts/{id}/verify` checks the live Razorpay payment (captured, amount, no refunds).
-5. Admin transfers the money, then `POST /api/admin/payment/payouts/{id}/disburse` with the real UTR / UPI / RazorpayX reference.
+4. `GET /api/admin/payment/payouts/{id}/verify` checks the live Cashfree payment (paid, amount, no refunds).
+5. Admin transfers the money, then `POST /api/admin/payment/payouts/{id}/disburse` with the real UTR / UPI reference.
 6. Refunds (`/transactions/{id}/refund`, dispute `REFUND_TO_LEARNER`, admin session cancel, account suspension) are
-   issued through Razorpay → `REFUND_PENDING` → `REFUNDED` when Razorpay confirms (reconciled every 10 minutes).
+   issued through Cashfree → `REFUND_PENDING` → `REFUNDED` when Cashfree confirms (reconciled every 10 minutes).
 
 ## 🔁 API changes for the admin frontend
 | Old | New |

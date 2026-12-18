@@ -5,7 +5,7 @@ import lombok.Getter;
 
 import java.util.List;
 
-/** Result of checking our payment record against the live gateway payment (Razorpay, Paytm or Cashfree) before releasing money. */
+/** Result of checking our payment record against the live gateway payment (Cashfree) before releasing money. */
 @Getter
 @Builder
 public class GatewayVerificationDTO {

@@ -32,7 +32,7 @@ import java.util.Set;
  * <p>Cashfree works per order: payments and refunds live under {@code /orders/{order_id}}. Our payment row
  * keeps the Cashfree order ID in {@code orderId} and the Cashfree payment ID in {@code transactionId}.
  *
- * <p>Same failure rules as {@link RazorpayGateway}: without keys the service still starts, but every call
+ * <p>Without keys the service still starts, but every call
  * fails with 503. There is no mock mode. A Cashfree error is reported as an error, never guessed.
  */
 @Slf4j

@@ -16,10 +16,9 @@ import com.jobSifarish.payment.entity.PaymentAuditLogDO;
 import com.jobSifarish.payment.entity.PaymentDO;
 import com.jobSifarish.payment.enums.DisputeStatus;
 import com.jobSifarish.payment.enums.EscrowStatus;
-import com.jobSifarish.payment.gateway.PaymentGateway;
+import com.jobSifarish.payment.gateway.CashfreeAdminGateway;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayPayment;
 import com.jobSifarish.payment.gateway.PaymentGateway.GatewayRefund;
-import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.security.ratelimit.ExpiringCounterStore;
 import com.jobSifarish.security.role.Role;
 import com.jobSifarish.session.dao.LiveSessionDAO;
@@ -52,7 +51,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * Full-stack MockMvc audit of all gateway-dependent admin flows (Razorpay & Paytm mocked).
+ * Full-stack MockMvc audit of all gateway-dependent admin flows (Cashfree mocked).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -75,8 +74,7 @@ class AllAdminApisWithGatewayAuditTest {
     @Autowired PaymentDAO paymentDAO;
     @Autowired PaymentAuditLogDAO paymentAuditLogDAO;
 
-    @MockBean PaymentGateway gateway;
-    @MockBean PaytmAdminGateway paytmGateway;
+    @MockBean CashfreeAdminGateway cashfree;
 
     private AdminUserModel adminUser;
     private UserDO learner;
@@ -84,6 +82,7 @@ class AllAdminApisWithGatewayAuditTest {
 
     @BeforeEach
     void setup() {
+        when(cashfree.isConfigured()).thenReturn(true);
         counterStore.reset("rl:AUTH:127.0.0.1");
         counterStore.reset("rl:GENERAL:127.0.0.1");
 
@@ -128,15 +127,15 @@ class AllAdminApisWithGatewayAuditTest {
     }
 
     @Test
-    void auditPayoutVerificationAndDisbursementRazorpayAndPaytm() throws Exception {
+    void auditPayoutVerificationAndDisbursement() throws Exception {
         String jwt = adminJwt();
         long pastHold = System.currentTimeMillis() - 60_000L;
         long futureHold = System.currentTimeMillis() + 3_600_000L;
 
-        // 1. Razorpay eligible payout -> verify & disburse & duplicate UTR check
+        // 1. Eligible payout -> verify & disburse & duplicate UTR check
         PaymentDO rzpReady = createPayment(learner, mentor, 1000.0, EscrowStatus.PAYOUT_HOLD, DisputeStatus.NONE,
-                "RAZORPAY", "pay_gw_1", "order_gw_1", pastHold, null);
-        when(gateway.fetchPayment("pay_gw_1"))
+                "CASHFREE", "pay_gw_1", "order_gw_1", pastHold, null);
+        when(cashfree.fetchPayment("order_gw_1", "pay_gw_1"))
                 .thenReturn(new GatewayPayment("pay_gw_1", "captured", Money.toPaise(1000.0), 0L, "order_gw_1"));
 
         mvc.perform(get("/api/admin/payment/payouts/" + rzpReady.getPaymentId() + "/verify")
@@ -162,8 +161,8 @@ class AllAdminApisWithGatewayAuditTest {
 
         // 2. Duplicate UTR on another eligible payment -> 409; amount mismatch -> blocker & 409
         PaymentDO rzpSecond = createPayment(learner, mentor, 500.0, EscrowStatus.PAYOUT_HOLD, DisputeStatus.NONE,
-                "RAZORPAY", "pay_gw_2", "order_gw_2", pastHold, null);
-        when(gateway.fetchPayment("pay_gw_2"))
+                "CASHFREE", "pay_gw_2", "order_gw_2", pastHold, null);
+        when(cashfree.fetchPayment("order_gw_2", "pay_gw_2"))
                 .thenReturn(new GatewayPayment("pay_gw_2", "captured", Money.toPaise(500.0), 0L, "order_gw_2"));
         mvc.perform(post("/api/admin/payment/payouts/" + rzpSecond.getPaymentId() + "/disburse")
                         .header("Authorization", "Bearer " + jwt)
@@ -172,7 +171,7 @@ class AllAdminApisWithGatewayAuditTest {
                 .andExpect(status().isConflict());
 
         // Amount mismatch on gateway -> verify reports eligibleForPayout=false & disburse 409
-        when(gateway.fetchPayment("pay_gw_2"))
+        when(cashfree.fetchPayment("order_gw_2", "pay_gw_2"))
                 .thenReturn(new GatewayPayment("pay_gw_2", "captured", Money.toPaise(450.0), 0L, "order_gw_2"));
         mvc.perform(get("/api/admin/payment/payouts/" + rzpSecond.getPaymentId() + "/verify")
                         .header("Authorization", "Bearer " + jwt))
@@ -192,8 +191,8 @@ class AllAdminApisWithGatewayAuditTest {
                 .reportType("FRAUD").reportComment("Hold payout").reportTime(System.currentTimeMillis())
                 .status("ACTIVE").build());
         PaymentDO rzpBlocked = createPayment(learner, reportedMentor, 700.0, EscrowStatus.PAYOUT_HOLD, DisputeStatus.NONE,
-                "RAZORPAY", "pay_gw_blk", "order_gw_blk", futureHold, null);
-        when(gateway.fetchPayment("pay_gw_blk"))
+                "CASHFREE", "pay_gw_blk", "order_gw_blk", futureHold, null);
+        when(cashfree.fetchPayment("order_gw_blk", "pay_gw_blk"))
                 .thenReturn(new GatewayPayment("pay_gw_blk", "captured", Money.toPaise(700.0), 0L, "order_gw_blk"));
         mvc.perform(get("/api/admin/payment/payouts/" + rzpBlocked.getPaymentId() + "/verify")
                         .header("Authorization", "Bearer " + jwt))
@@ -205,25 +204,25 @@ class AllAdminApisWithGatewayAuditTest {
                         .content("{\"payoutReference\":\"UTR-GW-BLK\",\"payoutMethod\":\"BANK_TRANSFER\"}"))
                 .andExpect(status().isConflict());
 
-        // 4. Paytm routing & CANCEL_COMPENSATION_PROCESSING (partial refund already issued)
-        PaymentDO paytmComp = createPayment(learner, mentor, 1000.0, EscrowStatus.CANCEL_COMPENSATION_PROCESSING, DisputeStatus.NONE,
-                "PAYTM", "TXN_PAYTM_1", "JS_PTM_1", pastHold, null);
-        paytmComp.setRefundAmount(500.0);
-        paytmComp.setNetPayoutAmount(450.0);
-        paytmComp.setPlatformCommissionAmount(50.0);
-        paymentDAO.save(paytmComp);
+        // 4. CANCEL_COMPENSATION_PROCESSING (partial refund already issued)
+        PaymentDO compPayment = createPayment(learner, mentor, 1000.0, EscrowStatus.CANCEL_COMPENSATION_PROCESSING, DisputeStatus.NONE,
+                "CASHFREE", "pay_comp_1", "order_comp_1", pastHold, null);
+        compPayment.setRefundAmount(500.0);
+        compPayment.setNetPayoutAmount(450.0);
+        compPayment.setPlatformCommissionAmount(50.0);
+        paymentDAO.save(compPayment);
 
-        when(paytmGateway.fetchPayment(argThat(p -> p != null && paytmComp.getPaymentId().equals(p.getPaymentId()))))
-                .thenReturn(new GatewayPayment("TXN_PAYTM_1", "captured", Money.toPaise(1000.0), Money.toPaise(500.0), "JS_PTM_1"));
-        mvc.perform(get("/api/admin/payment/payouts/" + paytmComp.getPaymentId() + "/verify")
+        when(cashfree.fetchPayment("order_comp_1", "pay_comp_1"))
+                .thenReturn(new GatewayPayment("pay_comp_1", "captured", Money.toPaise(1000.0), Money.toPaise(500.0), "order_comp_1"));
+        mvc.perform(get("/api/admin/payment/payouts/" + compPayment.getPaymentId() + "/verify")
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.paymentGateway").value("Paytm"))
+                .andExpect(jsonPath("$.data.paymentGateway").value("Cashfree"))
                 .andExpect(jsonPath("$.data.eligibleForPayout").value(true));
-        mvc.perform(post("/api/admin/payment/payouts/" + paytmComp.getPaymentId() + "/disburse")
+        mvc.perform(post("/api/admin/payment/payouts/" + compPayment.getPaymentId() + "/disburse")
                         .header("Authorization", "Bearer " + jwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"payoutReference\":\"UTR-PTM-001\",\"payoutMethod\":\"UPI\"}"))
+                        .content("{\"payoutReference\":\"UTR-COMP-001\",\"payoutMethod\":\"UPI\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.escrowStatus").value("DISBURSED"));
     }
@@ -234,10 +233,10 @@ class AllAdminApisWithGatewayAuditTest {
 
         // 1. Direct refund: gateway returns "initiated" -> REFUND_PENDING, yet AdminAuditLog records "PAYMENT_REFUNDED" and PaymentAuditLogDO actorUserId=null
         PaymentDO pPend = createPayment(learner, mentor, 800.0, EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE,
-                "RAZORPAY", "pay_rf_1", "order_rf_1", null, null);
-        when(gateway.fetchPayment("pay_rf_1"))
+                "CASHFREE", "pay_rf_1", "order_rf_1", null, null);
+        when(cashfree.fetchPayment("order_rf_1", "pay_rf_1"))
                 .thenReturn(new GatewayPayment("pay_rf_1", "captured", Money.toPaise(800.0), 0L, "order_rf_1"));
-        when(gateway.refund(eq("pay_rf_1"), eq(Money.toPaise(800.0)), eq("adm-" + pPend.getPaymentId()), anyMap()))
+        when(cashfree.refund(eq("order_rf_1"), eq(Money.toPaise(800.0)), eq("adm-" + pPend.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_pend_gw_1", "pending", Money.toPaise(800.0)));
 
         mvc.perform(post("/api/admin/payment/transactions/" + pPend.getPaymentId() + "/refund")
@@ -253,7 +252,7 @@ class AllAdminApisWithGatewayAuditTest {
         assertThat(pendPayLogs.get(0).getActorUserId()).isEqualTo(adminUser.getAdminId());
 
         // Reconcile pending -> processed
-        when(gateway.fetchRefund("pay_rf_1", "rfnd_pend_gw_1"))
+        when(cashfree.fetchRefund("order_rf_1", "rfnd_pend_gw_1"))
                 .thenReturn(new GatewayRefund("rfnd_pend_gw_1", "processed", Money.toPaise(800.0)));
         mvc.perform(post("/api/admin/payment/transactions/" + pPend.getPaymentId() + "/reconcile-refund")
                         .header("Authorization", "Bearer " + jwt))
@@ -263,11 +262,11 @@ class AllAdminApisWithGatewayAuditTest {
 
         // 2. Direct refund when gateway immediately fails: status becomes REFUND_FAILED and audit writes PAYMENT_REFUND_FAILED
         PaymentDO pFail = createPayment(learner, mentor, 600.0, EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE,
-                "PAYTM", "TXN_PAYTM_RF_FAIL", "JS_PTM_RF_FAIL", null, null);
-        when(paytmGateway.fetchPayment(argThat(p -> p != null && pFail.getPaymentId().equals(p.getPaymentId()))))
-                .thenReturn(new GatewayPayment("TXN_PAYTM_RF_FAIL", "captured", Money.toPaise(600.0), 0L, "JS_PTM_RF_FAIL"));
-        when(paytmGateway.refund(argThat(p -> p != null && pFail.getPaymentId().equals(p.getPaymentId())),
-                eq(Money.toPaise(600.0)), eq("adm-" + pFail.getPaymentId())))
+                "CASHFREE", "pay_rf_fail", "order_rf_fail", null, null);
+        when(cashfree.fetchPayment("order_rf_fail", "pay_rf_fail"))
+                .thenReturn(new GatewayPayment("pay_rf_fail", "captured", Money.toPaise(600.0), 0L, "order_rf_fail"));
+        when(cashfree.refund(eq("order_rf_fail"),
+                eq(Money.toPaise(600.0)), eq("adm-" + pFail.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("RFND_FAIL_1", "failed", Money.toPaise(600.0)));
 
         mvc.perform(post("/api/admin/payment/transactions/" + pFail.getPaymentId() + "/refund")
@@ -283,8 +282,8 @@ class AllAdminApisWithGatewayAuditTest {
         assertThat(adminLogs).anyMatch(a -> "PAYMENT_REFUND_FAILED".equals(a.getAction()));
 
         // Retrying REFUND_FAILED sends a distinct retry receipt "adm-{id}-r..." instead of duplicate static refId
-        when(paytmGateway.refund(argThat(p -> p != null && pFail.getPaymentId().equals(p.getPaymentId())),
-                eq(Money.toPaise(600.0)), argThat(r -> r != null && r.startsWith("adm-" + pFail.getPaymentId() + "-r"))))
+        when(cashfree.refund(eq("order_rf_fail"),
+                eq(Money.toPaise(600.0)), argThat(r -> r != null && r.startsWith("adm-" + pFail.getPaymentId() + "-r")), anyString()))
                 .thenReturn(new GatewayRefund("RFND_RETRY_1", "processed", Money.toPaise(600.0)));
         mvc.perform(post("/api/admin/payment/transactions/" + pFail.getPaymentId() + "/refund")
                         .header("Authorization", "Bearer " + jwt)
@@ -293,14 +292,14 @@ class AllAdminApisWithGatewayAuditTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.escrowStatus").value("REFUNDED"));
 
-        // Reconcile pending -> failed on Paytm
-        PaymentDO pPaytmPend = createPayment(learner, mentor, 400.0, EscrowStatus.REFUND_PENDING, DisputeStatus.NONE,
-                "PAYTM", "TXN_PAYTM_RP", "JS_PTM_RP", null, null);
-        pPaytmPend.setRefundId("RFND_PTM_RP");
-        paymentDAO.save(pPaytmPend);
-        when(paytmGateway.fetchRefund(argThat(p -> p != null && pPaytmPend.getPaymentId().equals(p.getPaymentId())), eq("RFND_PTM_RP")))
-                .thenReturn(new GatewayRefund("RFND_PTM_RP", "failed", Money.toPaise(400.0)));
-        mvc.perform(post("/api/admin/payment/transactions/" + pPaytmPend.getPaymentId() + "/reconcile-refund")
+        // Reconcile pending -> failed
+        PaymentDO pRefundPend = createPayment(learner, mentor, 400.0, EscrowStatus.REFUND_PENDING, DisputeStatus.NONE,
+                "CASHFREE", "pay_rp", "order_rp", null, null);
+        pRefundPend.setRefundId("rfnd_rp");
+        paymentDAO.save(pRefundPend);
+        when(cashfree.fetchRefund("order_rp", "rfnd_rp"))
+                .thenReturn(new GatewayRefund("rfnd_rp", "failed", Money.toPaise(400.0)));
+        mvc.perform(post("/api/admin/payment/transactions/" + pRefundPend.getPaymentId() + "/reconcile-refund")
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.escrowStatus").value("REFUND_FAILED"));
@@ -308,10 +307,10 @@ class AllAdminApisWithGatewayAuditTest {
         // 3. FIXED: resolveDispute(REFUND_TO_LEARNER) when refund fails IMMEDIATELY keeps dispute RAISED (not RESOLVED_REFUNDED),
         //    then resolves cleanly when retried and processed!
         PaymentDO pDispFail = createPayment(learner, mentor, 900.0, EscrowStatus.DISPUTED_ON_HOLD, DisputeStatus.RAISED,
-                "RAZORPAY", "pay_disp_fail", "order_disp_fail", null, "Mentor no-show");
-        when(gateway.fetchPayment("pay_disp_fail"))
+                "CASHFREE", "pay_disp_fail", "order_disp_fail", null, "Mentor no-show");
+        when(cashfree.fetchPayment("order_disp_fail", "pay_disp_fail"))
                 .thenReturn(new GatewayPayment("pay_disp_fail", "captured", Money.toPaise(900.0), 0L, "order_disp_fail"));
-        when(gateway.refund(eq("pay_disp_fail"), eq(Money.toPaise(900.0)), eq("adm-" + pDispFail.getPaymentId()), anyMap()))
+        when(cashfree.refund(eq("order_disp_fail"), eq(Money.toPaise(900.0)), eq("adm-" + pDispFail.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_disp_fail", "failed", Money.toPaise(900.0)));
 
         mvc.perform(post("/api/admin/payment/disputes/" + pDispFail.getPaymentId() + "/resolve")
@@ -322,8 +321,8 @@ class AllAdminApisWithGatewayAuditTest {
                 .andExpect(jsonPath("$.data.escrowStatus").value("REFUND_FAILED"))
                 .andExpect(jsonPath("$.data.disputeStatus").value("RAISED"));
 
-        when(gateway.refund(eq("pay_disp_fail"), eq(Money.toPaise(900.0)),
-                argThat(r -> r != null && r.startsWith("adm-" + pDispFail.getPaymentId() + "-r")), anyMap()))
+        when(cashfree.refund(eq("order_disp_fail"), eq(Money.toPaise(900.0)),
+                argThat(r -> r != null && r.startsWith("adm-" + pDispFail.getPaymentId() + "-r")), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_disp_retry", "processed", Money.toPaise(900.0)));
         mvc.perform(post("/api/admin/payment/disputes/" + pDispFail.getPaymentId() + "/resolve")
                         .header("Authorization", "Bearer " + jwt)
@@ -339,17 +338,17 @@ class AllAdminApisWithGatewayAuditTest {
         String jwt = adminJwt();
         long futureStart = System.currentTimeMillis() + 7_200_000L;
 
-        // 1. Direct session cancel on captured Razorpay payment
+        // 1. Direct session cancel on captured gateway payment
         PaymentDO pSess = createPayment(learner, mentor, 500.0, EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE,
-                "RAZORPAY", "pay_sess_gw", "order_sess_gw", null, null);
+                "CASHFREE", "pay_sess_gw", "order_sess_gw", null, null);
         LiveSessionDO sess = liveSessionDAO.save(LiveSessionDO.builder()
                 .provider(mentor).learner(learner).createdBy(learner).topic("Direct Cancel Session")
                 .scheduledStartTime(futureStart).scheduledEndTime(futureStart + 3_600_000L)
                 .durationMinutes(60).ratePerMinute(10.0).totalAmount(500.0)
                 .status(SessionStatus.CONFIRMED).payment(pSess).createdAt(System.currentTimeMillis()).build());
-        when(gateway.fetchPayment("pay_sess_gw"))
+        when(cashfree.fetchPayment("order_sess_gw", "pay_sess_gw"))
                 .thenReturn(new GatewayPayment("pay_sess_gw", "captured", Money.toPaise(500.0), 0L, "order_sess_gw"));
-        when(gateway.refund(eq("pay_sess_gw"), eq(Money.toPaise(500.0)), eq("adm-" + pSess.getPaymentId()), anyMap()))
+        when(cashfree.refund(eq("order_sess_gw"), eq(Money.toPaise(500.0)), eq("adm-" + pSess.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_sess_gw", "processed", Money.toPaise(500.0)));
 
         mvc.perform(patch("/api/admin/sessions/" + HashIdUtil.encode(sess.getSessionId()) + "/status")
@@ -366,15 +365,15 @@ class AllAdminApisWithGatewayAuditTest {
                 .requestedUserDO(mentorToRevoke).status("APPROVED").proposedRatePerMinute(20.0)
                 .requestedTime(System.currentTimeMillis()).build());
         PaymentDO pRev = createPayment(learner, mentorToRevoke, 600.0, EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE,
-                "RAZORPAY", "pay_rev_gw", "order_rev_gw", null, null);
+                "CASHFREE", "pay_rev_gw", "order_rev_gw", null, null);
         LiveSessionDO revSess = liveSessionDAO.save(LiveSessionDO.builder()
                 .provider(mentorToRevoke).learner(learner).createdBy(learner).topic("Revoked Mentor Session")
                 .scheduledStartTime(futureStart).scheduledEndTime(futureStart + 3_600_000L)
                 .durationMinutes(30).ratePerMinute(20.0).totalAmount(600.0)
                 .status(SessionStatus.CONFIRMED).payment(pRev).createdAt(System.currentTimeMillis()).build());
-        when(gateway.fetchPayment("pay_rev_gw"))
+        when(cashfree.fetchPayment("order_rev_gw", "pay_rev_gw"))
                 .thenReturn(new GatewayPayment("pay_rev_gw", "captured", Money.toPaise(600.0), 0L, "order_rev_gw"));
-        when(gateway.refund(eq("pay_rev_gw"), eq(Money.toPaise(600.0)), eq("adm-" + pRev.getPaymentId()), anyMap()))
+        when(cashfree.refund(eq("order_rev_gw"), eq(Money.toPaise(600.0)), eq("adm-" + pRev.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_rev_gw", "processed", Money.toPaise(600.0)));
 
         mvc.perform(post("/api/admin/mentor/verifications/" + HashIdUtil.encode(approval.getRequestedId()) + "/revoke")
@@ -389,7 +388,7 @@ class AllAdminApisWithGatewayAuditTest {
         // 3. Report SUSPEND_USER with upcoming paid session -> blocks user, cancels session & refunds
         UserDO badUser = ensureUser("gw.baduser@test.local", "Bad User", false);
         PaymentDO pSusp = createPayment(badUser, mentor, 400.0, EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE,
-                "RAZORPAY", "pay_susp_gw", "order_susp_gw", null, null);
+                "CASHFREE", "pay_susp_gw", "order_susp_gw", null, null);
         LiveSessionDO suspSess = liveSessionDAO.save(LiveSessionDO.builder()
                 .provider(mentor).learner(badUser).createdBy(badUser).topic("Suspended User Session")
                 .scheduledStartTime(futureStart).scheduledEndTime(futureStart + 1_800_000L)
@@ -399,9 +398,9 @@ class AllAdminApisWithGatewayAuditTest {
                 .reportedByUserDO(mentor).reportedToUserDO(badUser)
                 .reportType("ABUSE").reportComment("Threats").reportTime(System.currentTimeMillis())
                 .status("ACTIVE").build());
-        when(gateway.fetchPayment("pay_susp_gw"))
+        when(cashfree.fetchPayment("order_susp_gw", "pay_susp_gw"))
                 .thenReturn(new GatewayPayment("pay_susp_gw", "captured", Money.toPaise(400.0), 0L, "order_susp_gw"));
-        when(gateway.refund(eq("pay_susp_gw"), eq(Money.toPaise(400.0)), eq("adm-" + pSusp.getPaymentId()), anyMap()))
+        when(cashfree.refund(eq("order_susp_gw"), eq(Money.toPaise(400.0)), eq("adm-" + pSusp.getPaymentId()), anyString()))
                 .thenReturn(new GatewayRefund("rfnd_susp_gw", "processed", Money.toPaise(400.0)));
 
         mvc.perform(patch("/api/admin/reports/" + HashIdUtil.encode(rep.getReportUserId()) + "/decision")

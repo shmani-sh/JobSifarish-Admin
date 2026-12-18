@@ -870,7 +870,7 @@ class AllAdminApisAuditTest {
 
         // Sessions
         long now = System.currentTimeMillis();
-        PaymentDO paidCaptured = createPayment(learner, mentor, 500.0, "SUCCESS", EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE, "RAZORPAY", "pay_sess_1", "order_sess_1", now - 10_000);
+        PaymentDO paidCaptured = createPayment(learner, mentor, 500.0, "SUCCESS", EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE, "CASHFREE", "pay_sess_1", "order_sess_1", now - 10_000);
         LiveSessionDO pastConfirmed = liveSessionDAO.save(LiveSessionDO.builder()
                 .provider(mentor).learner(learner).createdBy(learner).topic("Java Architecture")
                 .scheduledStartTime(now - 7_200_000L).scheduledEndTime(now - 3_600_000L)
@@ -932,13 +932,13 @@ class AllAdminApisAuditTest {
         String modJwt = loginData(modUser.getEmailAddress(), PASS).path("authorizationToken").asText();
         long now = System.currentTimeMillis();
 
-        PaymentDO pDisputed = createPayment(learner, mentor, 1000.0, "SUCCESS", EscrowStatus.DISPUTED_ON_HOLD, DisputeStatus.RAISED, "RAZORPAY", "pay_disp_1", "order_disp_1", now - 5_000);
-        PaymentDO pFree = createPayment(learner, mentor, 0.0, "SUCCESS", EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE, "RAZORPAY", null, "order_free_1", now - 4_000);
-        PaymentDO pFailedPayout = createPayment(learner, mentor, 800.0, "SUCCESS", EscrowStatus.PAYOUT_FAILED, DisputeStatus.NONE, "RAZORPAY", "pay_fail_1", "order_fail_1", now - 86_400_000L * 4);
+        PaymentDO pDisputed = createPayment(learner, mentor, 1000.0, "SUCCESS", EscrowStatus.DISPUTED_ON_HOLD, DisputeStatus.RAISED, "CASHFREE", "pay_disp_1", "order_disp_1", now - 5_000);
+        PaymentDO pFree = createPayment(learner, mentor, 0.0, "SUCCESS", EscrowStatus.HELD_IN_ESCROW, DisputeStatus.NONE, "CASHFREE", null, "order_free_1", now - 4_000);
+        PaymentDO pFailedPayout = createPayment(learner, mentor, 800.0, "SUCCESS", EscrowStatus.PAYOUT_FAILED, DisputeStatus.NONE, "CASHFREE", "pay_fail_1", "order_fail_1", now - 86_400_000L * 4);
         pFailedPayout.setExpectedPayoutDate(now - 10_000);
         pFailedPayout.setPayoutFailureReason("Bank timeout");
         paymentDAO.save(pFailedPayout);
-        PaymentDO pRefundPending = createPayment(learner, mentor, 600.0, "SUCCESS", EscrowStatus.REFUND_PENDING, DisputeStatus.NONE, "RAZORPAY", "pay_rp_1", "order_rp_1", now - 3_000);
+        PaymentDO pRefundPending = createPayment(learner, mentor, 600.0, "SUCCESS", EscrowStatus.REFUND_PENDING, DisputeStatus.NONE, "CASHFREE", "pay_rp_1", "order_rp_1", now - 3_000);
         pRefundPending.setRefundId("rfnd_pend_1");
         paymentDAO.save(pRefundPending);
 

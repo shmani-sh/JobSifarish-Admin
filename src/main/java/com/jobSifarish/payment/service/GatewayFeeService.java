@@ -25,11 +25,11 @@ import java.util.Optional;
 public class GatewayFeeService {
 
     private final PaymentDAO paymentDAO;
-    private final PaymentGateway paymentGateway;
+    // [Razorpay disabled 18 Dec 2026: uncomment to restore]
+    // private final PaymentGateway paymentGateway;
 
-    public GatewayFeeService(PaymentDAO paymentDAO, PaymentGateway paymentGateway) {
+    public GatewayFeeService(PaymentDAO paymentDAO) {
         this.paymentDAO = paymentDAO;
-        this.paymentGateway = paymentGateway;
     }
 
     /** Copies the gateway's charges onto the payment row. The caller saves it. */
@@ -47,28 +47,29 @@ public class GatewayFeeService {
         payment.setInternationalPayment(charges.international());
     }
 
-    /**
-     * Looks up the fee for paid payments that do not have one yet. A temporary gateway error leaves the row
-     * for the next run.
-     */
-    @Transactional
-    public int recordMissingFees(long now, int batchSize) {
-        List<PaymentDO> missing = paymentDAO.findPaidPaymentsWithoutFeeCheck(PageRequest.of(0, batchSize));
-        int checked = 0;
-        for (PaymentDO payment : missing) {
-            try {
-                Optional<PaymentGateway.GatewayCharges> charges = isRazorpay(payment) && paymentGateway != null
-                        ? paymentGateway.fetchCharges(payment.getTransactionId())
-                        : Optional.empty();
-                apply(payment, charges.orElse(null), now);
-                paymentDAO.save(payment);
-                checked++;
-            } catch (Exception e) {
-                log.warn("Gateway fee lookup for paymentId={} failed, will retry: {}", payment.getPaymentId(), e.getMessage());
-            }
-        }
-        return checked;
-    }
+    // [Razorpay disabled 18 Dec 2026: this looked up Razorpay fees only (Cashfree fees are recorded by the main backend); uncomment to restore]
+//     /**
+//      * Looks up the fee for paid payments that do not have one yet. A temporary gateway error leaves the row
+//      * for the next run.
+//      */
+//     @Transactional
+//     public int recordMissingFees(long now, int batchSize) {
+//         List<PaymentDO> missing = paymentDAO.findPaidPaymentsWithoutFeeCheck(PageRequest.of(0, batchSize));
+//         int checked = 0;
+//         for (PaymentDO payment : missing) {
+//             try {
+//                 Optional<PaymentGateway.GatewayCharges> charges = isRazorpay(payment) && paymentGateway != null
+//                         ? paymentGateway.fetchCharges(payment.getTransactionId())
+//                         : Optional.empty();
+//                 apply(payment, charges.orElse(null), now);
+//                 paymentDAO.save(payment);
+//                 checked++;
+//             } catch (Exception e) {
+//                 log.warn("Gateway fee lookup for paymentId={} failed, will retry: {}", payment.getPaymentId(), e.getMessage());
+//             }
+//         }
+//         return checked;
+//     }
 
     /** Fees collected from learners vs. fees the gateway really charged, for payments made in [fromMillis, toMillis]. */
     @Transactional(readOnly = true)
@@ -121,17 +122,18 @@ public class GatewayFeeService {
                 .build();
     }
 
-    private static boolean isRazorpay(PaymentDO payment) {
-        if (payment == null) {
-            return false;
-        }
-        if ("PAYTM".equalsIgnoreCase(payment.getPaymentGateway())) {
-            return false;
-        }
-        if ("CASHFREE".equalsIgnoreCase(payment.getPaymentGateway())) {
-            return false; // fees for Cashfree payments are not looked up here; never ask Razorpay about them
-        }
-        String tx = payment.getTransactionId();
-        return tx == null || !tx.startsWith("TXN_PAYTM_");
-    }
+    // [Razorpay disabled 18 Dec 2026: this looked up Razorpay fees only (Cashfree fees are recorded by the main backend); uncomment to restore]
+//     private static boolean isRazorpay(PaymentDO payment) {
+//         if (payment == null) {
+//             return false;
+//         }
+//         if ("PAYTM".equalsIgnoreCase(payment.getPaymentGateway())) {
+//             return false;
+//         }
+//         if ("CASHFREE".equalsIgnoreCase(payment.getPaymentGateway())) {
+//             return false; // fees for Cashfree payments are not looked up here; never ask Razorpay about them
+//         }
+//         String tx = payment.getTransactionId();
+//         return tx == null || !tx.startsWith("TXN_PAYTM_");
+//     }
 }

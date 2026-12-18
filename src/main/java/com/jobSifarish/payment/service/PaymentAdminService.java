@@ -1,7 +1,7 @@
 package com.jobSifarish.payment.service;
 
 import com.jobSifarish.payment.dto.*;
-import com.jobSifarish.payment.gateway.PaytmAdminGateway;
+// import com.jobSifarish.payment.gateway.PaytmAdminGateway;
 import com.jobSifarish.session.entity.LiveSessionDO;
 import org.springframework.data.domain.Page;
 
@@ -22,7 +22,8 @@ public interface PaymentAdminService {
     double DEFAULT_GATEWAY_FEE_PERCENTAGE = 2.36;
     double MAX_GATEWAY_FEE_PERCENTAGE = 25.0;
 
-    void setPaytmGateway(PaytmAdminGateway paytmGateway);
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // void setPaytmGateway(PaytmAdminGateway paytmGateway);
 
     Page<AdminPaymentItemDTO> listTransactions(String escrowStatus, String disputeStatus,
                                                String query, int pageNo, int noOfRecords);

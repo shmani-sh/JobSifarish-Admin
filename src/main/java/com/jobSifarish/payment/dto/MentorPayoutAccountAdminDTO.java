@@ -25,9 +25,10 @@ public class MentorPayoutAccountAdminDTO {
     private String maskedPanNumber;
     private String verificationStatus;
     private Boolean isPrimary;
-    private String razorpayContactId;
-    private String razorpayFundAccountId;
-    private String paytmBeneficiaryId;
+    // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
+    // private String razorpayContactId;
+    // private String razorpayFundAccountId;
+    // private String paytmBeneficiaryId;
     private Long createdAt;
     private Long updatedAt;
 
@@ -45,9 +46,9 @@ public class MentorPayoutAccountAdminDTO {
                 .maskedPanNumber(maskPan(a.effectivePanNumber()))
                 .verificationStatus(a.getVerificationStatus())
                 .isPrimary(a.isPrimary())
-                .razorpayContactId(a.getRazorpayContactId())
-                .razorpayFundAccountId(a.getRazorpayFundAccountId())
-                .paytmBeneficiaryId(a.getPaytmBeneficiaryId())
+                // .razorpayContactId(a.getRazorpayContactId())
+                // .razorpayFundAccountId(a.getRazorpayFundAccountId())
+                // .paytmBeneficiaryId(a.getPaytmBeneficiaryId())
                 .createdAt(a.getCreatedAt())
                 .updatedAt(a.getUpdatedAt())
                 .build();
