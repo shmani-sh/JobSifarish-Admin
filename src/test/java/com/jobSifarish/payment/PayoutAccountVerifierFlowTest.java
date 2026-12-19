@@ -63,8 +63,7 @@ class PayoutAccountVerifierFlowTest {
 
         verify(email).sendPayoutAccountVerificationFailedEmail(eq("asha@example.com"), eq("Asha Verma"),
                 eq("XXXX1111"), eq("Name mismatch"), isNull());
-        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(2L),
-                contains("on hold"));
+        verify(notifications).publish(systemAlert(2L, "on hold", true));
     }
 
     @Test
@@ -109,8 +108,7 @@ class PayoutAccountVerifierFlowTest {
         assertTrue(pending.isPrimary());
         assertEquals(NOW, pending.getPayoutsAllowedAfter());
         verify(email, never()).sendPayoutAccountChangedEmail(any(), any(), any(), anyLong());
-        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(3L),
-                contains("verified"));
+        verify(notifications).publish(systemAlert(3L, "verified", false));
     }
 
     @Test
@@ -129,8 +127,7 @@ class PayoutAccountVerifierFlowTest {
         assertTrue(waiting.isPrimary());
         assertEquals(NOW, waiting.getPayoutsAllowedAfter(), "the admin ends the wait early");
         verify(email, never()).sendPayoutAccountChangedEmail(any(), any(), any(), anyLong());
-        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(5L),
-                contains("verified"));
+        verify(notifications).publish(systemAlert(5L, "verified", false));
     }
 
     @Test
@@ -161,8 +158,7 @@ class PayoutAccountVerifierFlowTest {
         verify(email).sendPayoutAccountVerificationFailedEmail(
                 eq("asha@example.com"), eq("Asha Verma"), eq("XXXX4444"),
                 eq("Name mismatch with PAN"), isNull());
-        verify(notifications).publish(eq(mentor), eq(mentor), eq(NotificationType.SYSTEM_ALERT), eq(4L),
-                contains("Name mismatch with PAN"));
+        verify(notifications).publish(systemAlert(4L, "Name mismatch with PAN", true));
     }
 
     @Test
@@ -199,5 +195,12 @@ class PayoutAccountVerifierFlowTest {
         var lenEx = assertThrows(com.jobSifarish.exception.BusinessException.class,
                 () -> verifier.rejectManually(1L, admin, over300, NOW));
         assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, lenEx.getStatus());
+    }
+
+    /** In-app alert from JobSifarish (no sender) to the mentor; skipEmail = the caller sends its own e-mail. */
+    private com.jobSifarish.notification.event.NotificationEvent systemAlert(long accountId, String text, boolean skipEmail) {
+        return org.mockito.ArgumentMatchers.argThat(e -> e != null && e.getSender() == null && e.getReceiver() == mentor
+                && e.getType() == NotificationType.SYSTEM_ALERT && Long.valueOf(accountId).equals(e.getTypeId())
+                && e.getMessage() != null && e.getMessage().contains(text) && e.isSkipEmail() == skipEmail);
     }
 }

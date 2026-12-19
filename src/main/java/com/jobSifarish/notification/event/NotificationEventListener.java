@@ -65,7 +65,9 @@ public class NotificationEventListener {
         }
 
         // 2. Process Email Channel
-        if (preferenceService.isNotificationAllowed(receiverId, category, NotificationChannel.EMAIL)) {
+        if (event.isSkipEmail()) {
+            log.debug("General e-mail skipped for userId={}: the event sent its own e-mail", receiverId);
+        } else if (preferenceService.isNotificationAllowed(receiverId, category, NotificationChannel.EMAIL)) {
             deliverEmailNotification(event, receiver);
         } else {
             log.info("Email notification skipped for userId={} due to user preference (category={})",

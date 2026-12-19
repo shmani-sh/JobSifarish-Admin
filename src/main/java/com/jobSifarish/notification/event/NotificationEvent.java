@@ -29,6 +29,10 @@ public class NotificationEvent implements Serializable {
     @Builder.Default
     private final boolean skipInApp = false;
 
+    /** True when the caller already sent its own dedicated e-mail: no general notification e-mail then. */
+    @Builder.Default
+    private final boolean skipEmail = false;
+
     @Builder.Default
     private final long timestamp = CommonUtils.getCurrentLongTime();
 

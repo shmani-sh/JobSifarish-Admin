@@ -97,7 +97,7 @@ public class PayoutAccountVerifier {
             alertAccountChange(mentor, account);
         } else {
             notifyMentor(mentor, account, "Your payout account " + maskedDestination(account)
-                    + " has been verified by our support team.");
+                    + " has been verified by our support team.", true);
         }
         return account;
     }
@@ -174,7 +174,7 @@ public class PayoutAccountVerifier {
                 .orElse(null);
         notifyMentor(mentor, failed, "We couldn't verify your payout account " + destination + ": "
                 + failed.getVerificationNote() + " Please update your payout details."
-                + (stillPaidTo == null ? " Your payouts are on hold until then." : ""));
+                + (stillPaidTo == null ? " Your payouts are on hold until then." : ""), false);
         if (emailAlertService != null && mentor.getEmailAddress() != null && !mentor.getEmailAddress().isBlank()) {
             try {
                 emailAlertService.sendPayoutAccountVerificationFailedEmail(
@@ -193,7 +193,7 @@ public class PayoutAccountVerifier {
         String destination = maskedDestination(account);
         notifyMentor(mentor, account, "Your payout account was changed to " + destination
                 + ". Payouts to it start " + coolOffHours + " hours after it is verified. If you didn't do this, "
-                + "change your password and contact support now.");
+                + "change your password and contact support now.", false);
         if (emailAlertService != null && mentor.getEmailAddress() != null && !mentor.getEmailAddress().isBlank()) {
             try {
                 emailAlertService.sendPayoutAccountChangedEmail(
@@ -222,12 +222,23 @@ public class PayoutAccountVerifier {
                 : account.getMaskedAccountNumber();
     }
 
-    private void notifyMentor(UserDO mentor, MentorPayoutAccountDO account, String message) {
+    /**
+     * In-app alert from JobSifarish (no sender). {@code alsoEmail}: also the general notification e-mail; false when the
+     * caller sends its own dedicated e-mail, so the mentor never gets the same news twice.
+     */
+    private void notifyMentor(UserDO mentor, MentorPayoutAccountDO account, String message, boolean alsoEmail) {
         if (notificationPublisher == null || mentor == null) {
             return;
         }
         try {
-            notificationPublisher.publish(mentor, mentor, NotificationType.SYSTEM_ALERT, account.getId(), message);
+            notificationPublisher.publish(com.jobSifarish.notification.event.NotificationEvent.builder()
+                    .receiver((UserDO) org.hibernate.Hibernate.unproxy(mentor))
+                    .type(NotificationType.SYSTEM_ALERT)
+                    .typeId(account.getId())
+                    .title(NotificationType.SYSTEM_ALERT.getDefaultTitle())
+                    .message(message)
+                    .skipEmail(!alsoEmail)
+                    .build());
         } catch (Exception e) {
             log.warn("Payout account notification failed: {}", e.getMessage());
         }

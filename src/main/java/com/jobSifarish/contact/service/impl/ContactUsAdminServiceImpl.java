@@ -168,15 +168,15 @@ public class ContactUsAdminServiceImpl implements ContactUsAdminService {
                             : "there");
             String escapedReply = HtmlUtils.htmlEscape(replyMessage).replace("\n", "<br/>");
             String originalSubject = inquiry.getSubject() != null && !inquiry.getSubject().isBlank()
-                    ? "<p style=\"color:#6b7280;font-size:13px\">Regarding your inquiry: <b>"
+                    ? "<p style=\"margin:0 0 14px 0;font-size:13px;color:#777777\">Regarding your inquiry: <b>"
                     + HtmlUtils.htmlEscape(inquiry.getSubject().trim()) + "</b></p>"
                     : "";
 
-            String htmlBody = "<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937\">"
-                    + "<p>Hi " + recipientName + ",</p>"
-                    + originalSubject
-                    + "<p>" + escapedReply + "</p>"
-                    + "<p>Best regards,<br/>JobSifarish Support</p></div>";
+            String htmlBody = com.jobSifarish.shared.mail.EmailLayout.page("Reply from JobSifarish Support",
+                    "<p style=\"margin:0 0 14px 0;\">Dear " + recipientName + ",</p>"
+                            + originalSubject
+                            + "<p style=\"margin:0 0 14px 0;\">" + escapedReply + "</p>",
+                    null);
 
             MimeMessage message = emailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
