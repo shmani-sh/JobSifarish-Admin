@@ -18,6 +18,8 @@ public class MentorPayoutAccountResponseDTO {
     private String payoutMode;
     private String maskedAccountNumber;
     private String ifscCode;
+    /** Bank of the IFSC from a built-in list of well-known banks; null when the bank is not in it. */
+    private String bankName;
     private String maskedUpiId;
     private String maskedPanNumber;
     // [Razorpay/Paytm disabled 18 Dec 2026: uncomment to restore]
@@ -41,6 +43,7 @@ public class MentorPayoutAccountResponseDTO {
                 .payoutMode(entity.getPayoutMode())
                 .maskedAccountNumber(entity.getMaskedAccountNumber())
                 .ifscCode(entity.getIfscCode())
+                .bankName(com.jobSifarish.payment.util.IfscBanks.bankName(entity.getIfscCode()))
                 .maskedUpiId(PayoutAccountCryptoUtil.maskUpi(entity.effectiveUpiId()))
                 .maskedPanNumber(PayoutAccountCryptoUtil.maskPan(entity.effectivePanNumber()))
                 // .razorpayContactId(entity.getRazorpayContactId())

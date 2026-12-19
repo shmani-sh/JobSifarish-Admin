@@ -21,6 +21,8 @@ public class MentorPayoutAccountAdminDTO {
     private String payoutMode;
     private String maskedAccountNumber;
     private String ifscCode;
+    /** Bank of the IFSC from a built-in list of well-known banks; null when the bank is not in it. */
+    private String bankName;
     private String upiId;
     private String maskedPanNumber;
     private String verificationStatus;
@@ -42,6 +44,7 @@ public class MentorPayoutAccountAdminDTO {
                 .payoutMode(a.getPayoutMode())
                 .maskedAccountNumber(a.getMaskedAccountNumber())
                 .ifscCode(a.getIfscCode())
+                .bankName(com.jobSifarish.payment.util.IfscBanks.bankName(a.getIfscCode()))
                 .upiId(a.effectiveUpiId())
                 .maskedPanNumber(maskPan(a.effectivePanNumber()))
                 .verificationStatus(a.getVerificationStatus())
